@@ -1,8 +1,10 @@
-"""Zahir ERP - Coretax: API Flask (Vercel mendeteksi `app`). Password dan data pajak tidak disimpan di server."""
+"""Zahir ERP - Coretax: API Flask (Vercel mendeteksi `app`). Password tidak disimpan; data pajak hanya ditahan di memori function beberapa menit."""
 import datetime as dt
+import hashlib
 import ipaddress
 import os
 import re
+import time
 
 import requests
 from flask import Flask, jsonify, request, send_file, send_from_directory, abort
@@ -256,6 +258,22 @@ def connect():
     return jsonify(ok=True)
 
 
+RAW_TTL = 180                     # detik; hanya di memori function, tidak pernah ditulis ke disk
+RAW = {}
+
+
+def fetch_cached(f, fresh):
+    """Data mentah per token+database+periode. "Tampilkan" selalu menarik ulang (fresh)."""
+    key = hashlib.sha256(repr(sorted(f.items())).encode()).hexdigest()
+    now = time.monotonic()
+    for k in [k for k, v in RAW.items() if now - v[0] > RAW_TTL]: RAW.pop(k, None)
+    if not fresh and key in RAW: return RAW[key][1]
+    data = core.fetch(f)
+    if len(RAW) >= 8: RAW.pop(min(RAW, key=lambda k: RAW[k][0]), None)
+    RAW[key] = (now, data)
+    return data
+
+
 def load(b):
     """Tarik data lalu terapkan default, koreksi user, dan validasi."""
     d1, d2 = str(b.get("d1") or ""), str(b.get("d2") or "")
@@ -268,7 +286,7 @@ def load(b):
     f.update(d1=d1, d2=d2, npwp=rules.digits(s.get("npwp")), kode_a=str(s.get("kode_a") or "000000"),
              kode_b=str(s.get("kode_b") or "000000"), kode_trx=str(s.get("kode_trx") or "04"),
              ket_tambahan=str(s.get("ket") or ""), cap_fasilitas=str(s.get("cap") or ""), cust_ids=[])
-    fak, det = demo.fetch(f) if is_demo(b) else core.fetch(f)
+    fak, det = demo.fetch(f) if is_demo(b) else fetch_cached(f, bool(b.get("fresh")))
     return rules.apply(fak, det, s, b.get("invoice_edits"), b.get("item_edits"))
 
 
@@ -280,8 +298,10 @@ def public_row(r):
 
 @app.post("/api/preview")
 def preview():
+    start = time.monotonic()
     fak, det = load(body())
-    return jsonify(faktur=[public_row(r) for r in fak], detail=[public_row(r) for r in det])
+    return jsonify(faktur=[public_row(r) for r in fak], detail=[public_row(r) for r in det],
+                   seconds=round(time.monotonic() - start, 1))
 
 
 def selected(b):

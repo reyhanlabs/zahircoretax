@@ -108,8 +108,8 @@ function logout() {
 }
 
 /* ---------- data ---------- */
-async function load(keep) {
-  const data = await api("/api/preview", payload());
+async function load(keep, fresh) {
+  const data = await api("/api/preview", payload({fresh}));
   const old = S.sel;
   S.data = data; S.xml = null;
   S.sel = new Set(data.faktur.filter(f => keep ? old.has(f.id) : !exported(f.id)).map(f => f.id));
@@ -322,7 +322,7 @@ document.addEventListener("submit", e => {
   if (!["filter","invoice","settings","units"].includes(id)) return;
   e.preventDefault();
   const btn = e.submitter;
-  if (id === "filter") run(btn, async () => { S.d1 = $("d1").value; S.d2 = $("d2").value; await load(false); go("data"); });
+  if (id === "filter") run(btn, async () => { S.d1 = $("d1").value; S.d2 = $("d2").value; await load(false, true); go("data"); toast(`Data ditarik dalam ${money(S.data.seconds)} detik.`); });
   if (id === "invoice") run(btn, async () => {
     const f = S.data.faktur.find(x => x.id === S.current), lines = linesOf(f);
     // simpan hanya yang benar-benar diubah, supaya data ERP yang diperbarui tetap terbaca

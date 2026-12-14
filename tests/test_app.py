@@ -198,3 +198,35 @@ def test_query_satuan_punya_cadangan(monkeypatch, has_unit_table):
     monkeypatch.setattr(core, "run", run)
     det = core.fetch_detail(core.Q_DETAIL, {})
     assert det[0]["Satuan Zahir"] == ("pcs" if has_unit_table else "") and "{UNIT" not in "".join(seen)
+
+
+def test_bentuk_kiriman_diingat(monkeypatch):
+    core._BODY_KIND.clear()
+    tried = []
+
+    def post(url, **kw):
+        kind = next(k for k in ("files", "data", "json") if k in kw)
+        tried.append(kind)
+        return Fake([{"ok": 1}]) if kind == "data" else Fake({}, 415)
+
+    monkeypatch.setattr(core.requests, "post", post)
+    f = {"token": "t", "slug": "s", "url": "https://y/api/v2/zsql"}
+    core.run("SELECT 1", f)
+    core.run("SELECT 1", f)
+    assert tried == ["files", "data", "data"]
+
+
+def test_data_mentah_disimpan_sebentar(client, monkeypatch):
+    web.RAW.clear()
+    calls = []
+
+    def fetch(f):
+        calls.append(f["d1"])
+        return [], []
+
+    monkeypatch.setattr(core, "fetch", fetch)
+    body = {"server": "demo.zahirerp.com", "slug": "uji.zahironline.com", "d1": "2026-11-01", "d2": "2026-11-30", "settings": SETTINGS}
+    send = lambda token="a", **kw: client.post("/api/preview", json={**body, **kw}, headers={"Authorization": "Bearer " + token})
+    send(fresh=True); send(); assert len(calls) == 1
+    send(fresh=True); assert len(calls) == 2
+    send(token="b"); assert len(calls) == 3          # token lain tidak memakai data orang pertama

@@ -42,6 +42,7 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 ## Batasan versi ini
 
 - Hanya Faktur Penjualan (Keluaran). Retur belum ada.
+- Data tarikan ditahan maksimal 3 menit di memori function supaya menyimpan koreksi tidak menarik ulang.
 - Default, koreksi, mapping, dan riwayat export tersimpan di browser (localStorage), belum dibagi antar komputer.
   Firebase belum dipakai.
 - Diagnosa data, filter pelanggan, dan unggah kode referensi dari CoreBridge belum dipindahkan.

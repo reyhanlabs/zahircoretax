@@ -1,4 +1,5 @@
 """Logika inti Faktur Pajak Keluaran dari Zahir (zsql). Diturunkan dari CoreBridge; tidak bergantung pada tampilan."""
+from concurrent.futures import ThreadPoolExecutor
 import io, os, re, json, base64, datetime as dt
 from html.parser import HTMLParser
 from collections import defaultdict
@@ -50,11 +51,11 @@ def detect_cols(f):
     key = (f.get("url"), f.get("slug"))
     if key in _COL_CACHE: return _COL_CACHE[key]
     avail = set()
-    for k, q in COL_PROBES.items():
-        try:
-            if run(q, f): avail.add(k)
-        except Exception:
-            pass
+    def probe(q):
+        try: return bool(run(q, f))
+        except Exception: return False
+    with ThreadPoolExecutor(len(COL_PROBES)) as pool:
+        avail.update(k for k, ok in zip(COL_PROBES, pool.map(probe, COL_PROBES.values())) if ok)
     if ("emails", "value") in avail: avail.add(("emails", "data_id"))
     _COL_CACHE[key] = avail
     return avail
@@ -359,18 +360,23 @@ def parse_body(text):
     raise ValueError("Respons bukan JSON/tabel HTML: " + (text.strip()[:300] or "(kosong)"))
 
 
+_BODY_KIND = {}
+
+
 def run(query, f):
     """Jalankan SQL lewat zsql. Sebagian server menonaktifkan multipart (HTTP 415): pindah ke form biasa, lalu JSON."""
     h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"]}
-    bodies = ({"files": {"query": (None, query)}}, {"data": {"query": query}}, {"json": {"query": query}})
+    bodies = [("files", {"query": (None, query)}), ("data", {"query": query}), ("json", {"query": query})]
+    bodies.sort(key=lambda b: b[0] != _BODY_KIND.get(f["url"]))    # yang terakhir berhasil dicoba dulu
     last = None
     for u in (f["url"], f["url"] + "?is_show_as_table=true"):
-        for body in bodies:
-            r = requests.post(u, headers=h, timeout=180, **body)
+        for kind, value in bodies:
+            r = requests.post(u, headers=h, timeout=180, **{kind: value})
             if r.status_code >= 400:
                 last = RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
                 if r.status_code == 415: continue              # bentuk kiriman ditolak: coba bentuk berikutnya
                 break
+            _BODY_KIND[f["url"]] = kind
             r.encoding = r.encoding or "utf-8"
             try:
                 return parse_body(r.text)
@@ -440,7 +446,9 @@ def fetch(f):
     cf = cust_filter(f)
     sub = lambda q: q.replace("{D1}", d1).replace("{D2}", d2).replace("{CUST}", cf)
     avail = detect_cols(f)                                     # kolom opsional yang ada di database ini
-    det = fetch_detail(sub(Q_DETAIL), f)
+    pool = ThreadPoolExecutor(1)
+    detail = pool.submit(fetch_detail, sub(Q_DETAIL), f)
+    pool.shutdown(wait=False)
     fak, err, cols = [], None, set(avail)
     for _ in range(len(OPTIONAL_COLS) + 2):
         try:
@@ -453,8 +461,9 @@ def fetch(f):
                 cols -= hit; _COL_CACHE[(f.get("url"), f.get("slug"))] = set(cols); continue
             if cols: cols = set(); continue                    # error lain: coba versi tanpa kolom opsional
             break
-        if fak or not det or not cols: break                   # header kosong padahal detail ada = gagal diam-diam
+        if fak or not cols or not detail.result(): break                   # header kosong padahal detail ada = gagal diam-diam
         cols = set()
+    det = detail.result()
     if not fak and det:
         raise RuntimeError("Query Faktur tidak menghasilkan data padahal DetailFaktur ada "
                            f"({len(det)} baris). Detail error: {err or 'server tidak mengirim pesan error'}")
