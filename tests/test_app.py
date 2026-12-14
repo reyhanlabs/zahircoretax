@@ -230,3 +230,10 @@ def test_data_mentah_disimpan_sebentar(client, monkeypatch):
     send(fresh=True); send(); assert len(calls) == 1
     send(fresh=True); assert len(calls) == 2
     send(token="b"); assert len(calls) == 3          # token lain tidak memakai data orang pertama
+
+
+def test_identitas_pembeli_berlaku_per_pelanggan():
+    row = {"Kode Transaksi": "04", "Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "", "Nama Pembeli": "PT A", "_cust": "c1"}
+    fak = [{**row, "BARIS": 1, "_id": "1"}, {**row, "BARIS": 2, "_id": "2"}]
+    out, _ = rules.apply(fak, [], SETTINGS, customer_edits={"c1": {"npwp": "0012345678901000"}})
+    assert [r["NPWP/NIK Pembeli"] for r in out] == ["0012345678901000"] * 2

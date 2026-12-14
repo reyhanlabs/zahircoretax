@@ -12,7 +12,7 @@ const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],[
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"", ket:"", cap:"", unit_map:{}};
 
 const S = {cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
-  settings:{...DEFAULTS}, invoiceEdits:{}, itemEdits:{}, history:[], data:null, sel:new Set(), current:"", report:"rekap",
+  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", show:"pending", xml:null};
 
 /* ---------- umum ---------- */
@@ -37,7 +37,7 @@ async function run(el, fn) {
   if (el) el.disabled = false;
 }
 const payload = extra => ({server:S.server, slug:S.slug, d1:S.d1, d2:S.d2, settings:S.settings,
-  invoice_edits:S.invoiceEdits, item_edits:S.itemEdits, ...extra});
+  invoice_edits:S.invoiceEdits, customer_edits:S.custEdits, item_edits:S.itemEdits, ...extra});
 function screen(id) { for (const s of ["login","companies","app"]) $(s).hidden = s !== id; }
 const options = (list, cur) => list.map(([v, n]) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(n)}</option>`).join("");
 const field = (label, control) => `<label class="f">${label}${control}</label>`;
@@ -96,7 +96,7 @@ async function openCompany(slug) {
   const c = S.companies.find(x => x.slug === slug);
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", xml:null, sel:new Set(),
     settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
-    itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
+    custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   $("coName").textContent = S.company; screen("app");
   go(S.settings.npwp ? "data" : "defaults");
   if (!S.settings.npwp) toast("Isi NPWP penjual dan cek nilai default dulu.");
@@ -109,17 +109,30 @@ function logout() {
 
 /* ---------- data ---------- */
 async function load(keep, fresh) {
-  const data = await api("/api/preview", payload({fresh}));
+  let data = await api("/api/preview", payload({fresh}));
+  if (moveBuyerEdits(data.faktur)) data = {...await api("/api/preview", payload({})), seconds:data.seconds};
   const old = S.sel;
   S.data = data; S.xml = null;
   S.sel = new Set(data.faktur.filter(f => keep ? old.has(f.id) : !exported(f.id)).map(f => f.id));
 }
+// identitas pembeli disimpan per pelanggan, supaya semua faktur pelanggan yang sama ikut terlengkapi
+const BUYER = ["idtype", "npwp", "docno", "tku", "name", "address", "email"];
+function moveBuyerEdits(faktur) {
+  let moved = false;
+  for (const f of faktur) {
+    const e = S.invoiceEdits[f.id];
+    for (const k of BUYER) if (e && k in e) { (S.custEdits[f.cust] ||= {})[k] = e[k]; delete e[k]; moved = true; }
+  }
+  if (moved) { store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_customers", S.custEdits); }
+  return moved;
+}
 const chosen = () => S.data ? S.data.faktur.filter(f => S.sel.has(f.id)) : [];
-const status = f => f.issues.length ? `<span class="badge bad" title="${esc(f.issues.join(" · "))}">${esc(f.issues[0])}</span>`
+const status = f => f.issues.length ? `<span class="badge bad" title="${esc(f.issues.join(" · "))}">${esc(f.issues[0].replace(/ \(perbaiki.*\)| \(isi di.*\)/, ""))}${f.issues.length > 1 ? ` (+${f.issues.length - 1})` : ""}</span>
+    <button class="link" data-fix="${esc(f.id)}">Lengkapi ›</button>`
   : `<span class="badge ${exported(f.id) ? "info" : "ok"}">${exported(f.id) ? "Sudah diexport" : "Siap"}</span>`;
 
 const VIEWS = {
-  data: ["Pilih Data", () => {
+  data: ["Pilih Transaksi", () => {
     const rows = S.data ? S.data.faktur.filter(f => S.show === "all" || (S.show === "done") === exported(f.id)) : [];
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
     const ready = chosen().filter(f => !f.issues.length).length;
@@ -139,7 +152,7 @@ const VIEWS = {
 
   review: ["Cek & Lengkapi", () => {
     const list = chosen();
-    if (!list.length) return `<div class="card">Pilih faktur di menu Pilih Data dulu.</div>`;
+    if (!list.length) return `<div class="card">Pilih faktur di menu Pilih Transaksi dulu.</div>`;
     const f = list.find(x => x.id === S.current) || list.find(x => x.issues.length) || list[0];
     S.current = f.id;
     const lines = linesOf(f), trx = f["Kode Transaksi"];
@@ -168,7 +181,7 @@ const VIEWS = {
 
   export: ["Generate XML", () => {
     const list = chosen(), ready = list.filter(f => !f.issues.length), bad = list.length - ready.length;
-    if (!list.length) return `<div class="card">Pilih faktur di menu Pilih Data dulu.</div>`;
+    if (!list.length) return `<div class="card">Pilih faktur di menu Pilih Transaksi dulu.</div>`;
     const xml = S.xml ? (S.xml.length > 30000 ? S.xml.slice(0, 30000) + "\n… (preview dipotong, file unduhan tetap lengkap)" : S.xml) : "";
     return `<div class="stack"><div class="card"><div class="between"><h1>Ringkasan</h1></div>
       ${table([["Faktur siap"],["DPP (Rp)","r"],["DPP nilai lain (Rp)","r"],["PPN (Rp)","r"]], [[ready.length, money(sum(ready,"dpp")), money(sum(ready,"other")), money(sum(ready,"ppn"))]])}
@@ -186,7 +199,7 @@ const VIEWS = {
     let body;
     if (S.report === "history") body = table([["Waktu"],["Periode"],["Format"],["Faktur","r"],["PPN (Rp)","r"]],
       S.history.map(h => [esc(new Date(h.at).toLocaleString("id-ID")), esc(h.period), esc(h.fmt.toUpperCase()), h.rows.length, money(sum(h.rows,"ppn"))]));
-    else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Data dulu.</p>`;
+    else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu.</p>`;
     else if (S.report === "item") {
       const m = new Map();
       for (const d of S.data.detail) { const k = d["Nama Barang Jasa"] || "(tanpa nama)", x = m.get(k) || {q:0, dpp:0, ppn:0};
@@ -219,7 +232,7 @@ const VIEWS = {
         ${table([["Satuan di Zahir"],["Kode satuan Coretax"]], unitNames().map(([key, name]) => [esc(name),
           `<select data-unit="${esc(key)}" aria-label="Kode Coretax untuk ${esc(name)}">${options([["", "Otomatis" + autoUnit(key)], ...UNITS.map(([c, n]) => [c, `${c} ${n}`])], s.unit_map[key] || "")}</select>`]))}
         ${unitNames().length ? `<div><button class="btn">Simpan mapping satuan</button></div>`
-          : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Data dulu, lalu kembali ke sini."}</div>`}</form>
+          : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Transaksi dulu, lalu kembali ke sini."}</div>`}</form>
       <div class="card"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${table([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
         Object.entries(S.itemEdits).map(([k, v]) => [esc(k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="link" data-forget="${esc(k)}">Hapus</button>`]))}</div></div>`;
   }]
@@ -260,18 +273,33 @@ function save(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// buka tempat yang perlu dilengkapi, lalu kursor langsung di isian pertama yang bermasalah
+const FIELD_OF = [[/^NPWP\/NIK/, "npwp"], [/ID TKU pembeli/, "tku"], [/Nama pembeli/, "name"], [/Alamat/, "address"], [/07\/08/, "ket"], [/Kode transaksi/, "trx"]];
+function fix(id) {
+  const f = S.data.faktur.find(x => x.id === id);
+  const first = f.issues[0];
+  if (/penjual|diskon/i.test(first)) {
+    go("defaults"); return $(/diskon/i.test(first) ? "discount_mode" : /TKU/.test(first) ? "tku" : "npwp").focus();
+  }
+  S.sel.add(id); S.current = id; S.back = "data"; go("review");
+  const hit = FIELD_OF.find(([re]) => re.test(first));
+  const el = hit ? document.querySelector("#invoice #" + hit[1]) : document.querySelector("#invoice [data-line]");
+  if (el) el.focus();
+}
+
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.act === "logout") return logout();
   if (d.act === "switch") { screen("companies"); return remember(); }
   if (d.open) return run(b, () => openCompany(d.open));
-  if (d.view) return go(d.view);
-  if (d.edit) { S.sel.add(d.edit); S.current = d.edit; return go("review"); }
+  if (d.fix) return fix(d.fix);
+  if (d.view) { S.back = ""; return go(d.view); }
+  if (d.edit) { S.back = ""; S.sel.add(d.edit); S.current = d.edit; return go("review"); }
   if (d.forget !== undefined) { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); S.data = null; S.sel.clear(); return go("defaults"); }
   if (b.id === "reset") return run(b, async () => {
     const f = S.data.faktur.find(x => x.id === S.current);
-    delete S.invoiceEdits[f.id]; for (const l of linesOf(f)) delete S.itemEdits[lineKey(l)];
+    delete S.invoiceEdits[f.id]; delete S.custEdits[f.cust]; store.set(S.slug + "_customers", S.custEdits); for (const l of linesOf(f)) delete S.itemEdits[lineKey(l)];
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
     await load(true); go("review");
   });
@@ -298,10 +326,12 @@ document.addEventListener("change", e => {
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya
   if (t.id === "npwp" && t.closest("#invoice")) {
     const n = t.value.replace(/\D/g, ""), tku = $("invoice").querySelector("#tku"), type = $("invoice").querySelector("#idtype");
-    if (n.length === 16 && !/^0+$/.test(n)) {
-      t.value = n;
+    const full = n.length === 15 ? "0" + n : n;      // NPWP lama 15 digit -> 16 digit
+    if (full.length === 16 && !/^0+$/.test(full)) {
+      t.value = full;
+      if (full !== n) toast(`NPWP 15 digit dilengkapi menjadi ${full}. Pastikan sesuai.`);
       if (type.value === "Other ID") type.value = "TIN";
-      if (/^0*$/.test(tku.value) || tku.value.length !== 22) tku.value = n + "000000";
+      if (/^0*$/.test(tku.value) || tku.value.length !== 22) tku.value = full + "000000";
     }
   }
   if (t.id === "trx" && t.closest("#invoice")) {
@@ -331,7 +361,9 @@ document.addEventListener("submit", e => {
     const form = e.target;
     for (const [k, col] of Object.entries(cols)) {
       const v = form.querySelector("#" + k).value.trim();
-      if (v !== String(f[col] ?? "")) (S.invoiceEdits[f.id] ||= {})[k] = v;
+      if (v === String(f[col] ?? "")) continue;
+      if (!BUYER.includes(k)) { (S.invoiceEdits[f.id] ||= {})[k] = v; continue; }
+      (S.custEdits[f.cust] ||= {})[k] = v;
     }
     const orig = {opt:"Barang/Jasa", code:"Kode Barang Jasa", unit:"Nama Satuan Ukur"};
     form.querySelectorAll("[data-line]").forEach(c => {
@@ -342,7 +374,11 @@ document.addEventListener("submit", e => {
       S.itemEdits[key][c.dataset.k] = c.value.trim();
     });
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
-    await load(true); go("review"); toast("Tersimpan.");
+    store.set(S.slug + "_customers", S.custEdits);
+    await load(true);
+    const left = S.data.faktur.find(x => x.id === f.id)?.issues || [];
+    if (S.back === "data" && !left.length) { S.back = ""; go("data"); toast("Tersimpan, faktur siap diexport."); }
+    else { go("review"); toast(left.length ? "Tersimpan. Masih ada yang perlu dilengkapi." : "Tersimpan."); }
   });
   // dua form di halaman ini disimpan sekaligus, tombol Simpan mana pun yang diklik (isian tidak hilang)
   if (id === "settings" || id === "units") run(btn, async () => {

@@ -69,7 +69,7 @@ def build_q_faktur(avail=None):
     if not email_join: x[("emails", "value")] = "''"
     # LATERAL ... LIMIT 1 mencegah baris faktur dobel bila kontak punya >1 alamat billing / email
     return HEADER_CTE + f"""
-SELECT h.baris AS "BARIS", h.id AS "_id", TO_CHAR(h.tanggal, 'MM/DD/YYYY') AS "Tanggal Faktur",
+SELECT h.baris AS "BARIS", h.id AS "_id", h.contact_id AS "_cust", TO_CHAR(h.tanggal, 'MM/DD/YYYY') AS "Tanggal Faktur",
     'Normal' AS "Jenis Faktur", {x[("sales", "coretax_transaction_code")]} AS "Kode Transaksi",
     '' AS "Keterangan Tambahan", '' AS "Dokumen Pendukung", '' AS "Period Dok Pendukung",
     h.nojurnal AS "Referensi", '' AS "Cap Fasilitas", '' AS "ID TKU Penjual",

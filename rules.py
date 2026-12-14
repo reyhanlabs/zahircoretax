@@ -50,7 +50,7 @@ def item_key(name):
     return str(name or "").strip().lower()
 
 
-def apply(fak, det, settings=None, invoice_edits=None, item_edits=None):
+def apply(fak, det, settings=None, invoice_edits=None, item_edits=None, customer_edits=None):
     """Kembalikan (faktur, detail) baru; setiap faktur diberi 'id', 'issues' dan total."""
     s = settings or {}
     invoice_edits, item_edits = invoice_edits or {}, item_edits or {}
@@ -67,7 +67,9 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None):
     out_det = []
     for r in fak:
         r["id"] = str(r.get("_id") or r.get("Referensi"))
-        e = invoice_edits.get(r["id"]) or {}
+        r["cust"] = str(r.get("_cust") or item_key(r.get("Nama Pembeli")))
+        # identitas pembeli berlaku per pelanggan (semua fakturnya), kode transaksi dll. per faktur
+        e = {**((customer_edits or {}).get(r["cust"]) or {}), **(invoice_edits.get(r["id"]) or {})}
         for k, col in INVOICE_FIELDS.items():
             if k in e: r[col] = str(e[k]).strip()
         if r["Kode Transaksi"] not in ("07", "08"):

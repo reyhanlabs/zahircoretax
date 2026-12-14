@@ -15,7 +15,7 @@ def fetch(f):
     for i, (name, npwp, qty, price, disc, opt, item) in enumerate(_BUYERS, 1):
         day = f"{month[5:]}/{10 + i:02d}/{month[:4]}"
         ok = set(npwp) != {"0"}
-        fak.append({"BARIS": i, "_id": f"demo-{month}-{i}", "Tanggal Faktur": day, "Jenis Faktur": "Normal",
+        fak.append({"BARIS": i, "_id": f"demo-{month}-{i}", "_cust": f"demo-cust-{i}", "Tanggal Faktur": day, "Jenis Faktur": "Normal",
                     "Kode Transaksi": (f.get("kode_trx") or "04"), "Keterangan Tambahan": f.get("ket_tambahan") or "",
                     "Dokumen Pendukung": "", "Period Dok Pendukung": "", "Referensi": f"INV-{i:03d}", "Cap Fasilitas": f.get("cap_fasilitas") or "",
                     "ID TKU Penjual": "", "NPWP/NIK Pembeli": npwp, "Jenis ID Pembeli": "TIN" if ok else "Other ID",

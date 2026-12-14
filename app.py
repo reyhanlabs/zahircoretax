@@ -287,7 +287,7 @@ def load(b):
              kode_b=str(s.get("kode_b") or "000000"), kode_trx=str(s.get("kode_trx") or "04"),
              ket_tambahan=str(s.get("ket") or ""), cap_fasilitas=str(s.get("cap") or ""), cust_ids=[])
     fak, det = demo.fetch(f) if is_demo(b) else fetch_cached(f, bool(b.get("fresh")))
-    return rules.apply(fak, det, s, b.get("invoice_edits"), b.get("item_edits"))
+    return rules.apply(fak, det, s, b.get("invoice_edits"), b.get("item_edits"), b.get("customer_edits"))
 
 
 def public_row(r):
