@@ -354,3 +354,51 @@ def test_baca_ekspor_coretax(client):
     r = send("a.csv", csv, ref_col=0, num_col=1).get_json()
     assert r["found"]["inv-009"]["nsfp"] == n("00", 9)
     assert send("a.pdf", b"abc").status_code == 400 and send("a.xlsx", b"PKrusak").status_code == 400
+
+
+# ---------------------------------------------------------------- simulasi upload
+import datetime as _dt
+
+import app as _app
+import demo as _demo
+import simulate
+
+
+def _sim_xml():
+    client = _app.app.test_client()
+    body = {"server": _demo.SLUG, "slug": _demo.SLUG, "d1": "2026-12-01", "d2": "2026-12-31",
+            "settings": {"npwp": "0987654321098000", "discount_mode": "persen"}, "ids": ["demo-2026-12-1", "demo-2026-12-4"]}
+    r = client.post("/api/export/xml", json=body, headers={"Authorization": "Bearer demo"})
+    assert r.status_code == 200
+    return r.get_data(as_text=True)
+
+
+def test_simulasi_menerima_xml_aplikasi():
+    res = simulate.check(_sim_xml(), "0987654321098000", _dt.date(2026, 12, 15))
+    assert res["ok"], res
+    assert [i["ref"] for i in res["invoices"]] == ["INV-001", "INV-004"]
+    assert not res["invoices"][0]["warnings"]
+
+
+def test_simulasi_menolak_data_salah():
+    xml = _sim_xml()
+    for old, new, expect in [("<VAT>", "<VAT>9", "PPN"), ("<BuyerName>PT Pelanggan Satu</BuyerName>", "<BuyerName />", "Nama pembeli"),
+                             ("<Unit>UM.", "<Unit>XX.", "kode satuan"), ("<TrxCode>04", "<TrxCode>99", "Kode transaksi"),
+                             ("<TaxInvoiceDate>2026-12-11", "<TaxInvoiceDate>12/11/2026", "Tanggal")]:
+        res = simulate.check(xml.replace(old, new, 1), "", _dt.date(2026, 12, 15))
+        assert not res["ok"] and any(expect in e for e in res["invoices"][0]["errors"]), (expect, res)
+
+
+def test_simulasi_menolak_file_salah():
+    for text in ["", "bukan xml", "<a/>", '<!DOCTYPE x [<!ENTITY a "a">]><TaxInvoiceBulk/>']:
+        res = simulate.check(text)
+        assert not res["ok"] and res["errors"]
+
+
+def test_simulasi_peringatan_batas_upload():
+    res = simulate.check(_sim_xml(), "", _dt.date(2027, 1, 25))
+    assert res["ok"] and any("tanggal 20" in w for w in res["invoices"][0]["warnings"])
+
+
+def test_simulasi_butuh_login():
+    assert _app.app.test_client().post("/api/simulate", json={"xml": "<a/>"}).status_code == 401

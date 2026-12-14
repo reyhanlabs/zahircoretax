@@ -21,10 +21,12 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 
 ## Struktur
 
+
 | File | Isi |
 |---|---|
 | `core.py` | Login, query zsql, pembuat XML/Excel (diturunkan dari CoreBridge) |
 | `rules.py` | Koreksi user, hitung DPP/PPN, validasi per faktur |
+| `simulate.py` | Pemeriksa XML untuk menu Simulasi Upload |
 | `app.py` | API Flask |
 | `public/` | Tampilan |
 | `tests/` | `python -m pytest -q` (server Zahir ditiru) |

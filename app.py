@@ -16,6 +16,7 @@ import core
 import demo
 import nsfp
 import rules
+import simulate
 
 app = Flask(__name__)
 PUBLIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
@@ -360,6 +361,15 @@ def read_nsfp():
     col = lambda k: b[k] if isinstance(b.get(k), int) else None
     try: return jsonify(nsfp.parse(str(b.get("name") or ""), data, col("ref_col"), col("num_col")))
     except ValueError as ex: raise ApiError(str(ex))
+
+
+@app.post("/api/simulate")
+def simulate_import():
+    """Periksa file XML seperti tahap impor Coretax. Tidak ada yang dikirim ke DJP dan file tidak disimpan."""
+    if not request.headers.get("Authorization", "")[7:].strip(): raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
+    b = body()
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date()      # tanggal WIB
+    return jsonify(simulate.check(str(b.get("xml") or ""), rules.digits(b.get("npwp")), today))
 
 
 @app.after_request

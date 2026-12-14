@@ -12,7 +12,7 @@ const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],[
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
 
 const S = {cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
-  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
+  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
 /* ---------- umum ---------- */
@@ -109,7 +109,7 @@ function renderCompanies() {
 async function openCompany(slug) {
   await api("/api/connect", {server:S.server, slug});
   const c = S.companies.find(x => x.slug === slug);
-  Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", xml:null, sel:new Set(), back:"", f1:"", f2:"",
+  Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", sim:null, xml:null, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
     nsfp:store.get(slug + "_nsfp", {}), pick:null, custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   S.settings.discount_mode ||= "persen";
@@ -122,7 +122,7 @@ async function openCompany(slug) {
 function logout() {
   forget();
   S.dirty = false;
-  Object.assign(S, {token:"", slug:"", data:null, companies:[], sel:new Set()});
+  Object.assign(S, {token:"", slug:"", sim:null, data:null, companies:[], sel:new Set()});
   $("view").innerHTML = ""; screen("login");
 }
 
@@ -191,6 +191,12 @@ const GUIDE = [
     <ul><li>Faktur yang belum lengkap <b>tidak ikut</b> diexport.</li>
     <li>Setiap unduhan menandai faktur sebagai "Sudah diexport", walaupun belum diimpor ke Coretax.</li>
     <li>Bila impor gagal: perbaiki datanya, pilih <b>Status export: Semua</b>, centang faktur itu, lalu unduh lagi.</li></ul>`],
+  ["simulasi", "Latihan dulu: Simulasi Upload", "sim", `<ol>
+    <li>Di <b>Generate XML</b> klik <b>Coba di Simulasi</b>, atau buka <b>Simulasi Upload</b> lalu pilih file XML.</li>
+    <li>Cek <b>Monitoring XML</b>. Bila validasi gagal, perbaiki datanya lalu impor ulang.</li>
+    <li>Centang faktur draft, klik <b>Upload Faktur</b>, lalu <b>Konfirmasi Tanda Tangan</b>.</li></ol>
+    <ul><li>Tidak ada yang dikirim ke DJP. Nomor berawalan <b>SIM-</b> bukan nomor faktur pajak.</li>
+    <li>Lolos simulasi belum menjamin diterima Coretax, karena data wajib pajak hanya bisa diperiksa DJP.</li></ul>`],
   ["laporan", "4. Laporan", "report", `<ul>
     <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
     <li><b>Detail per barang/jasa</b>: total qty, DPP, dan PPN per nama.</li>
@@ -223,7 +229,7 @@ const GUIDE = [
 const VIEWS = {
   help: ["Panduan", () => `<div class="stack guide">
     <div class="card stack"><div class="between"><h1>Panduan pengguna</h1><button class="btn o noprint" id="print">Cetak / PDF</button></div>
-      <div>Urutan kerja: <b>Pilih Transaksi → Cek &amp; Lengkapi → Generate XML → impor di Coretax</b>.</div>
+      <div>Urutan kerja: <b>Pilih Transaksi → Cek &amp; Lengkapi → Generate XML → Simulasi Upload → impor di Coretax</b>.</div>
       <div class="row noprint">${GUIDE.map(([id, title]) => `<button class="btn o s" data-jump="${id}">${title}</button>`).join("")}</div></div>
     ${GUIDE.map(([id, title, view, body]) => `<div class="card stack" id="g-${id}"><h2>${title}</h2>${body}
       ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`).join("")}</div>`],
@@ -297,7 +303,7 @@ const VIEWS = {
     const cells = f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn)];
     return `<div class="stack">${notes()}<div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
       <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
-      <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
+      <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn b" id="toSim" ${off}>Coba di Simulasi ›</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
         <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
       <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data, lalu Upload Faktur. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
       ${S.xml ? `<div class="card stack"><h2>Preview XML</h2><pre>${esc(xml)}</pre></div>` : ""}
@@ -305,6 +311,8 @@ const VIEWS = {
         ${table([["Faktur"],["Pelanggan"],["Status"],["","r"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f), fixButton(f)]))}</div>` : ""}
       ${ready.length ? `<div class="card stack"><h2>Faktur yang diexport</h2>${table(head, ready.map(cells))}</div>` : ""}</div>`;
   }],
+
+  sim: ["Simulasi Upload", () => simView()],
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
@@ -388,6 +396,57 @@ async function readNsfp(file, cols) {
     [skip.batal, "batal/draft/diganti"], [skip.tanpa_referensi, "tanpa Referensi"], [skip.ganda, "Referensi punya lebih dari satu nomor"]]
     .filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
   toast(`${found.length} nomor faktur pajak terbaca.${why.length ? " Dilewati: " + why.join("; ") + "." : ""}`, !found.length || skip.nomor_rusak > 0 || skip.ganda > 0);
+}
+
+/* ---------- simulasi upload: meniru alur Coretax, tidak ada yang dikirim ke DJP ---------- */
+const newSim = () => ({file:null, invoices:[], seq:0, pick:new Set(), open:"", signing:false});
+const SIM_STATUS = {draft:["info","Draft"], approved:["ok","Disetujui (simulasi)"]};
+
+async function simImport(name, xml) {
+  const r = await api("/api/simulate", {xml, npwp:S.settings.npwp});
+  const sim = S.sim ||= newSim();
+  sim.file = {name, ok:r.ok, errors:r.errors, invoices:r.invoices, at:new Date().toLocaleString("id-ID")};
+  sim.signing = false; sim.open = ""; sim.pick = new Set();
+  if (r.ok) for (const inv of r.invoices) sim.invoices.push({...inv, id:String(++sim.seq), status:"draft", number:inv.number, serial:""});
+  go("sim");
+  toast(r.ok ? `${r.invoices.length} faktur berhasil diimpor sebagai draft.` : "Validasi gagal. Lihat daftar kesalahan.", !r.ok);
+}
+
+function simView() {
+  const sim = S.sim ||= newSim(), f = sim.file, list = sim.invoices;
+  const problems = f ? [...f.errors.map(e => ["File", e]), ...f.invoices.flatMap((i, n) => i.errors.map(e => [i.ref || `Faktur ke-${n + 1}`, e]))] : [];
+  const warns = f ? f.invoices.flatMap((i, n) => i.warnings.map(w => `${i.ref || `Faktur ke-${n + 1}`}: ${w}`)) : [];
+  const picked = list.filter(i => sim.pick.has(i.id)), drafts = picked.filter(i => i.status === "draft");
+  const open = list.find(i => i.id === sim.open);
+  const ready = chosen().filter(x => !x.issues.length).length;
+  return `<div class="stack">
+    <div class="note"><b>SIMULASI.</b> Ini latihan di dalam aplikasi, bukan Coretax. Tidak ada data yang dikirim ke DJP, dan nomor berawalan <b>SIM-</b> bukan nomor faktur pajak.</div>
+    <div class="card stack"><h1>1. Impor Data</h1>
+      <div class="row">${field("File XML faktur keluaran", `<input type="file" id="simFile" accept=".xml,text/xml,application/xml">`)}
+        <button class="btn b" id="simFromApp" ${ready ? "" : "disabled"}>Pakai faktur terpilih (${ready})</button></div></div>
+    ${f ? `<div class="card stack"><h1>2. Monitoring XML</h1>
+      <div>${esc(f.name)} · ${esc(f.at)} · <span class="badge ${f.ok ? "ok" : "bad"}">${f.ok ? "Faktur dibuat" : "Validasi gagal"}</span></div>
+      ${problems.length ? `<div class="muted">Seluruh file ditolak. Perbaiki datanya, buat XML ulang, lalu impor lagi.</div>${table([["Faktur"],["Kesalahan"]], problems.map(([a, b]) => [esc(a), esc(b)]))}
+        <div><button class="btn o s" data-view="review">Ke Cek &amp; Lengkapi</button></div>` : ""}
+      ${warns.length ? `<div class="note"><b>Peringatan:</b><br>${warns.map(esc).join("<br>")}</div>` : ""}</div>` : ""}
+    <div class="card stack"><div class="between"><h1>3. Pajak Keluaran</h1>
+        <div class="row"><button class="btn o" id="simDelete" ${drafts.length ? "" : "disabled"}>Hapus draft (${drafts.length})</button>
+          <button class="btn" id="simUpload" ${drafts.length ? "" : "disabled"}>Upload Faktur (${drafts.length})</button></div></div>
+      ${sim.signing && drafts.length ? `<div class="note stack"><div><b>Tanda tangan elektronik (simulasi)</b> untuk ${drafts.length} faktur, PPN Rp${money(sum(drafts, "ppn"))}.<br>
+          Di Coretax Anda diminta sertifikat elektronik atau kode otorisasi DJP. Di sini tidak perlu, jadi jangan ketik passphrase Coretax.</div>
+          <div class="row"><button class="btn" id="simSign">Konfirmasi Tanda Tangan</button><button class="btn o" id="simCancel">Batal</button></div></div>` : ""}
+      ${list.length ? table([[`<input type="checkbox" id="simAll" aria-label="Pilih semua" title="Pilih semua" ${picked.length === list.length ? "checked" : ""}>`],["Referensi"],["Pembeli"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["Nomor"],["","r"]],
+        list.map(i => [`<input type="checkbox" data-sim="${i.id}" aria-label="Pilih ${esc(i.ref)}" ${sim.pick.has(i.id) ? "checked" : ""}>`,
+          esc(i.ref), esc(i.name), money(i.dpp), money(i.ppn), `<span class="badge ${SIM_STATUS[i.status][0]}">${SIM_STATUS[i.status][1]}</span>`,
+          esc(i.serial || "-"), `<button class="btn o s" data-simopen="${i.id}">Lihat</button>`]))
+        : `<p class="muted">Belum ada faktur. Impor file XML dulu.</p>`}
+      ${list.length ? `<div><button class="link" id="simReset">Kosongkan simulasi</button></div>` : ""}</div>
+    ${open ? `<div class="card stack" id="simDetail"><div class="between"><h2>Detail ${esc(open.ref)}</h2><button class="btn o s" id="simClose">Tutup</button></div>
+      <dl class="nums">${[["Tanggal", dmy(open.date)], ["Kode transaksi", open.trx], ["Pembeli", open.name], [open.doc, open.number], ["Alamat", open.address]]
+        .map(([n, v]) => `<div><dt>${esc(n)}</dt><dd>${esc(v || "-")}</dd></div>`).join("")}</dl>
+      ${table([["Barang/Jasa"],["Satuan"],["Qty","r"],["Harga","r"],["DPP","r"],["DPP nilai lain","r"],["PPN","r"]],
+        open.items.map(x => [esc(x.Name), esc(x.Unit), money(+x.Qty), money(+x.Price), money(+x.TaxBase), money(+x.OtherTaxBase), money(+x.VAT)]))}</div>` : ""}
+    <p class="muted">Lolos di simulasi belum tentu diterima Coretax: NPWP/NIK terdaftar, status PKP, NITKU, dan sertifikat elektronik hanya bisa diperiksa DJP. Daftar simulasi hilang bila halaman dimuat ulang.</p></div>`;
 }
 
 const empty = () => `<div class="card stack"><div>${S.data ? "Belum ada faktur yang dipilih." : "Belum ada data. Tampilkan transaksi dulu."}</div>
@@ -477,6 +536,26 @@ document.addEventListener("click", e => {
     S.xml = await (await api("/api/export/xml", payload({ids}), true)).text(); go("export");
   });
   if (b.id === "download") return run(b, () => download("xml"));
+  if (b.id === "toSim" || b.id === "simFromApp") return run(b, async () => {
+    const ids = chosen().filter(f => !f.issues.length).map(f => f.id);
+    const xml = await (await api("/api/export/xml", payload({ids}), true)).text();
+    await simImport(`Faktur_Keluaran_${S.d1}_${S.d2}.xml`, xml); window.scrollTo(0, 0);
+  });
+  if (b.id === "simUpload") { S.sim.signing = true; return go("sim"); }
+  if (b.id === "simCancel") { S.sim.signing = false; return go("sim"); }
+  if (b.id === "simSign") {
+    const todo = S.sim.invoices.filter(i => S.sim.pick.has(i.id) && i.status === "draft");
+    for (const i of todo) { i.status = "approved"; i.serial = "SIM-" + i.id.padStart(6, "0"); }
+    S.sim.signing = false; S.sim.pick = new Set(); go("sim"); return toast(`${todo.length} faktur disetujui (simulasi).`);
+  }
+  if (b.id === "simDelete") {
+    if (!confirm("Hapus faktur draft yang dipilih dari simulasi?")) return;
+    S.sim.invoices = S.sim.invoices.filter(i => !(S.sim.pick.has(i.id) && i.status === "draft"));
+    S.sim.pick = new Set(); S.sim.signing = false; S.sim.open = ""; return go("sim");
+  }
+  if (b.id === "simReset") { if (confirm("Kosongkan semua faktur di simulasi?")) { S.sim = newSim(); go("sim"); } return; }
+  if (b.id === "simClose") { S.sim.open = ""; return go("sim"); }
+  if (d.simopen) { S.sim.open = d.simopen; go("sim"); return $("simDetail").scrollIntoView({behavior:"smooth", block:"start"}); }
   if (b.id === "xlsx") return run(b, () => download("xlsx"));
   if (b.id === "nsfpApply") {
     if (!$("refCol").value || !$("numCol").value) return toast("Pilih kedua kolom dulu.", true);
@@ -497,6 +576,14 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.sel) { t.checked ? S.sel.add(t.dataset.sel) : S.sel.delete(t.dataset.sel); S.xml = null; return go("data"); }
   if (t.id === "all") { document.querySelectorAll("[data-sel]").forEach(c => t.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); S.xml = null; return go("data"); }
+  if (t.dataset.sim) { t.checked ? S.sim.pick.add(t.dataset.sim) : S.sim.pick.delete(t.dataset.sim); return go("sim"); }
+  if (t.id === "simAll") { S.sim.pick = new Set(t.checked ? S.sim.invoices.map(i => i.id) : []); return go("sim"); }
+  if (t.id === "simFile") {
+    const file = t.files[0];
+    if (!file) return;
+    if (file.size > 3 * 1024 * 1024) return toast("File terlalu besar (maksimal 3 MB). Pecah periodenya.", true);
+    return run(null, async () => simImport(file.name, await file.text()));
+  }
   if (t.id === "d1") { S.f1 = t.value; return; }
   if (t.id === "d2") { S.f2 = t.value; return; }
   if (t.id === "show") { S.show = t.value; return go("data"); }
