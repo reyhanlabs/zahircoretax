@@ -159,3 +159,18 @@ def test_login_kirim_slug_dan_coba_semua_client(client, monkeypatch):
     monkeypatch.setattr(core.requests, "get", lambda url, **kw: Fake({"message": "Akun terkunci"}, 401))
     bad = client.post("/api/login", json=body)
     assert bad.status_code == 401 and "HTTP 401, Akun terkunci" in bad.get_json()["error"]
+
+
+@pytest.mark.parametrize("accepted", ["data", "json", "files"])
+def test_zsql_pindah_bentuk_kiriman_bila_415(monkeypatch, accepted):
+    tried = []
+
+    def post(url, **kw):
+        kind = next(k for k in ("files", "data", "json") if k in kw)
+        tried.append(kind)
+        if kind != accepted: return Fake({"code": 415, "message": "multipart/form-data dinonaktifkan"}, 415)
+        return Fake([{"ok": 1}])
+
+    monkeypatch.setattr(core.requests, "post", post)
+    assert core.run("SELECT 1 AS ok", {"token": "t", "slug": "s", "url": "https://x/api/v2/zsql"}) == [{"ok": 1}]
+    assert tried[-1] == accepted

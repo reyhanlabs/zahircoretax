@@ -360,17 +360,23 @@ def parse_body(text):
 
 
 def run(query, f):
+    """Jalankan SQL lewat zsql. Sebagian server menonaktifkan multipart (HTTP 415): pindah ke form biasa, lalu JSON."""
     h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"]}
+    bodies = ({"files": {"query": (None, query)}}, {"data": {"query": query}}, {"json": {"query": query}})
     last = None
     for u in (f["url"], f["url"] + "?is_show_as_table=true"):
-        r = requests.post(u, headers=h, files={"query": (None, query)}, timeout=180)
-        if r.status_code >= 400:
-            last = RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}"); continue
-        r.encoding = r.encoding or "utf-8"
-        try:
-            return parse_body(r.text)
-        except ValueError as ex:
-            last = ex
+        for body in bodies:
+            r = requests.post(u, headers=h, timeout=180, **body)
+            if r.status_code >= 400:
+                last = RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+                if r.status_code == 415: continue              # bentuk kiriman ditolak: coba bentuk berikutnya
+                break
+            r.encoding = r.encoding or "utf-8"
+            try:
+                return parse_body(r.text)
+            except ValueError as ex:
+                last = ex
+                break
     raise last
 
 
