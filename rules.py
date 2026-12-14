@@ -100,7 +100,8 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None):
 
 def issues(r, lines, seller, discount_unset):
     w = []
-    if len(seller) != 16: w.append("NPWP penjual belum 16 digit (isi di Default & Mapping)")
+    if len(seller) != 16:
+        w.append("NPWP penjual " + (f"baru {len(seller)} digit, harus 16" if seller else "belum diisi") + " (perbaiki di Default & Mapping, lalu klik Simpan)")
     if len(r.get("ID TKU Penjual") or "") != 22: w.append("ID TKU penjual belum 22 digit")
     if not str(r.get("Nama Pembeli") or "").strip(): w.append("Nama pembeli kosong")
     if not str(r.get("Alamat Pembeli") or "").strip(): w.append("Alamat pembeli kosong")

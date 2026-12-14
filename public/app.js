@@ -344,21 +344,21 @@ document.addEventListener("submit", e => {
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
     await load(true); go("review"); toast("Tersimpan.");
   });
-  if (id === "units") run(btn, async () => {
-    const map = {...S.settings.unit_map};
-    e.target.querySelectorAll("[data-unit]").forEach(c => { if (c.value) map[c.dataset.unit] = c.value; else delete map[c.dataset.unit]; });
-    S.settings = {...S.settings, unit_map:map};
-    store.set(S.slug + "_settings", S.settings);
-    if (S.data) await load(true);
-    go("defaults"); toast("Mapping satuan tersimpan.");
-  });
-  if (id === "settings") run(btn, async () => {
+  // dua form di halaman ini disimpan sekaligus, tombol Simpan mana pun yang diklik (isian tidak hilang)
+  if (id === "settings" || id === "units") run(btn, async () => {
     const v = k => $(k).value.trim();
-    S.settings = {...S.settings, npwp:v("npwp").replace(/\D/g, ""), tku:v("tku").replace(/\D/g, ""), kode_trx:v("kode_trx"), kode_a:v("kode_a"), kode_b:v("kode_b"),
+    const map = {...S.settings.unit_map};
+    document.querySelectorAll("#units [data-unit]").forEach(c => { if (c.value) map[c.dataset.unit] = c.value; else delete map[c.dataset.unit]; });
+    let npwp = v("npwp").replace(/\D/g, ""), tku = v("tku").replace(/\D/g, "");
+    const lama = npwp.length === 15;                 // NPWP badan format lama: 16 digit = 0 + 15 digit
+    if (lama) { npwp = "0" + npwp; if (tku.length === 21) tku = "0" + tku; }
+    S.settings = {...S.settings, unit_map:map, npwp, tku, kode_trx:v("kode_trx"), kode_a:v("kode_a"), kode_b:v("kode_b"),
       vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
     store.set(S.slug + "_settings", S.settings);
     if (S.data) await load(true);
-    toast("Default tersimpan di browser ini."); go("data");
+    if (npwp.length !== 16) { go("defaults"); toast(`NPWP penjual ${npwp ? "baru " + npwp.length + " digit" : "belum diisi"}, harus 16 digit.`, true); return; }
+    go(id === "units" ? "defaults" : "data");
+    toast(lama ? `NPWP 15 digit dilengkapi menjadi ${npwp} (ditambah 0 di depan). Pastikan sesuai.` : "Tersimpan di browser ini.");
   });
 });
 
