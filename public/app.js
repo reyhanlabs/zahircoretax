@@ -127,8 +127,12 @@ function moveBuyerEdits(faktur) {
   return moved;
 }
 const chosen = () => S.data ? S.data.faktur.filter(f => S.sel.has(f.id)) : [];
-const status = f => f.issues.length ? `<span class="badge bad" title="${esc(f.issues.join(" · "))}">${esc(f.issues[0].replace(/ \(perbaiki.*\)| \(isi di.*\)/, ""))}${f.issues.length > 1 ? ` (+${f.issues.length - 1})` : ""}</span>
-    <button class="link" data-fix="${esc(f.id)}">Lengkapi ›</button>`
+const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU penjual"], [/^NPWP\/NIK/, "NPWP/NIK pembeli"], [/ID TKU pembeli/, "ID TKU pembeli"],
+  [/Nama pembeli/, "Nama pembeli"], [/Alamat/, "Alamat pembeli"], [/07\/08/, "Keterangan 07/08"], [/Kode transaksi/, "Kode transaksi"], [/diskon/i, "Cara hitung diskon"],
+  [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
+const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
+const status = f => f.issues.length ? `<div class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}${f.issues.length > 1 ? ` +${f.issues.length - 1}` : ""}</span>
+    <button class="link" data-fix="${esc(f.id)}">Lengkapi ›</button></div>`
   : `<span class="badge ${exported(f.id) ? "info" : "ok"}">${exported(f.id) ? "Sudah diexport" : "Siap"}</span>`;
 
 const VIEWS = {
@@ -143,9 +147,9 @@ const VIEWS = {
       <button class="btn b">Tampilkan</button></form>
       <div class="card"><div class="between"><h1>Faktur Penjualan <span class="muted">${S.data ? rows.length : ""}</span></h1>
         <button class="btn" data-view="review" ${chosen().length ? "" : "disabled"}>Cek ${chosen().length} faktur terpilih</button></div>
-      ${S.data ? table([[`<input type="checkbox" id="all" aria-label="Pilih semua" ${rows.length && rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["No. faktur"],["Tanggal"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"]],
+      ${S.data ? table([[`<input type="checkbox" id="all" aria-label="Pilih semua" ${rows.length && rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"]],
         rows.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
-          `<button class="link" data-edit="${esc(f.id)}">${esc(f.Referensi)}</button>`, esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3")),
+          `<button class="link" data-edit="${esc(f.id)}">${esc(f.Referensi)}</button><div class="muted nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</div>`,
           esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f)])) + `<p class="muted">${ready} siap diexport, ${chosen().length - ready} perlu dilengkapi.</p>`
         : `<p class="muted">Pilih periode lalu klik Tampilkan.</p>`}</div></div>`;
   }],
@@ -158,25 +162,29 @@ const VIEWS = {
     const lines = linesOf(f), trx = f["Kode Transaksi"];
     return `<div class="stack"><div class="card row">${field("Faktur", select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}</div>
       ${f.issues.length ? `<div class="note">${f.issues.map(esc).join("<br>")}</div>` : ""}
-      <form id="invoice" class="stack"><div class="card stack">
-        <div class="row">${field("Kode transaksi", select("trx", trxList(), trx))}
+      <form id="invoice" class="stack">
+      <div class="card stack"><h2>Transaksi</h2>
+        <div class="grid">${field("Kode transaksi", select("trx", trxList(), trx))}
           ${field("Keterangan tambahan", select("ket", refList(S.cfg.ket, trx), f["Keterangan Tambahan"]))}
-          ${field("Cap fasilitas", select("cap", refList(S.cfg.cap, trx), f["Cap Fasilitas"]))}</div>
-        <div class="row">${field("Jenis identitas", select("idtype", [["TIN","TIN (NPWP)"],["National ID","NIK"],["Passport","Paspor"],["Other ID","Lainnya"]], f["Jenis ID Pembeli"]))}
+          ${field("Cap fasilitas", select("cap", refList(S.cfg.cap, trx), f["Cap Fasilitas"]))}</div></div>
+      <div class="card stack"><h2>Pembeli</h2>
+        <div class="grid">${field("Nama pembeli", input("name", f["Nama Pembeli"]))}${field("Email", input("email", f["Email Pembeli"]))}</div>
+        ${field("Alamat", input("address", f["Alamat Pembeli"]))}
+        <div class="grid">${field("Jenis identitas", select("idtype", [["TIN","TIN (NPWP)"],["National ID","NIK"],["Passport","Paspor"],["Other ID","Lainnya"]], f["Jenis ID Pembeli"]))}
           ${field("NPWP / NIK", input("npwp", f["NPWP/NIK Pembeli"]))}
-          ${field("Nomor dokumen (selain NPWP/NIK)", input("docno", f["Nomor Dokumen"]))}
-          ${field("ID TKU pembeli", input("tku", f["ID TKU Pembeli"]))}</div>
-        <div class="row">${field("Nama pembeli", input("name", f["Nama Pembeli"]))}${field("Alamat", input("address", f["Alamat Pembeli"]))}${field("Email", input("email", f["Email Pembeli"]))}</div></div>
-      <div class="card">${table([["Barang / jasa"],["Jenis"],["Kode"],["Satuan Coretax"],["Qty","r"],["Harga","r"],["Diskon","r"],["DPP","r"],["DPP lain","r"],["PPN","r"]],
-        lines.map((d, i) => [esc(d["Nama Barang Jasa"] || "(tanpa nama)") + (d["Satuan Zahir"] ? `<div class="muted">Satuan Zahir: ${esc(d["Satuan Zahir"])}</div>` : ""),
-          `<select data-line="${i}" data-k="opt" aria-label="Jenis">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`,
-          `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}" aria-label="Kode" style="width:90px">`,
-          `<select data-line="${i}" data-k="unit" aria-label="Satuan">${options(UNITS.map(([c, n]) => [c, `${c} ${n}`]), d["Nama Satuan Ukur"])}</select>`,
-          money(d["Jumlah Barang Jasa"]), money(d["Harga Satuan"]), money(d["Total Diskon"]), money(d.DPP), money(d["DPP Nilai Lain"]), money(d.PPN)]),
-        ["Total","","","","","","", money(f.dpp), money(f.other), money(f.ppn)])}
-        <p class="muted">Jenis, kode, dan satuan diingat per nama barang/jasa untuk faktur berikutnya.</p>
-        <div class="row"><button class="btn">Simpan</button><button type="button" class="btn o" id="reset">Kembalikan ke default</button>
-          <button type="button" class="btn b" data-view="export">Lanjut ke Generate XML</button></div></div></form></div>`;
+          ${field("ID TKU pembeli", input("tku", f["ID TKU Pembeli"]))}
+          ${field("Nomor dokumen (selain NPWP/NIK)", input("docno", f["Nomor Dokumen"]))}</div></div>
+      <div class="card stack"><h2>Barang / jasa <span class="muted">${lines.length}</span></h2>
+        ${lines.map((d, i) => `<div class="line"><div><strong>${esc(d["Nama Barang Jasa"] || "(tanpa nama)")}</strong>${d["Satuan Zahir"] ? ` <span class="muted">· Satuan Zahir: ${esc(d["Satuan Zahir"])}</span>` : ""}</div>
+          <div class="grid">${field("Jenis", `<select data-line="${i}" data-k="opt">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`)}
+            ${field("Kode barang/jasa", `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}">`)}
+            ${field("Satuan Coretax", `<select data-line="${i}" data-k="unit">${options(UNITS.map(([c, n]) => [c, `${c} ${n}`]), d["Nama Satuan Ukur"])}</select>`)}</div>
+          <dl class="nums">${[["Qty", d["Jumlah Barang Jasa"]], ["Harga", d["Harga Satuan"]], ["Diskon", d["Total Diskon"]], ["DPP", d.DPP], ["DPP nilai lain", d["DPP Nilai Lain"]], ["PPN", d.PPN]]
+            .map(([n, v]) => `<div><dt>${n}</dt><dd>${money(v)}</dd></div>`).join("")}</dl></div>`).join("")}
+        <dl class="nums total">${[["Total DPP", f.dpp], ["Total DPP nilai lain", f.other], ["Total PPN", f.ppn]].map(([n, v]) => `<div><dt>${n}</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
+        <p class="muted">Jenis, kode, dan satuan diingat per nama barang/jasa untuk faktur berikutnya.</p></div>
+      <div class="row"><button class="btn">Simpan</button><button type="button" class="btn o" id="reset">Kembalikan ke default</button>
+        <button type="button" class="btn b" data-view="export">Lanjut ke Generate XML</button></div></form></div>`;
   }],
 
   export: ["Generate XML", () => {

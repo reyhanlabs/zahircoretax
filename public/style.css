@@ -19,15 +19,15 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:70
 .stack{display:flex;flex-direction:column;gap:16px}
 .muted{color:var(--s);font-weight:400}
 table{width:100%;border-collapse:collapse}
-th{text-align:left;font-size:12px;letter-spacing:.03em;padding:12px 10px;border-bottom:1px solid var(--l);text-transform:uppercase}
-td{padding:10px;border-bottom:1px solid var(--l);vertical-align:middle}
+th{text-align:left;font-size:12px;letter-spacing:.03em;padding:12px 8px;border-bottom:1px solid var(--l);text-transform:uppercase}
+td{padding:10px 8px;border-bottom:1px solid var(--l);vertical-align:middle}
 tbody tr:nth-child(odd){background:var(--bg)}
 tfoot td{font-weight:800}
 .r{text-align:right;white-space:nowrap}
 td select{min-width:150px}
 .badge{display:inline-block;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:700}
 .ok{background:#E3F6EC;color:#11643A}.bad{background:#FAEBEB;color:#B3261E}.info{background:#E8F0FE;color:#1C4E8A}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;white-space:nowrap}
 .logo{width:28px;height:28px;border-radius:50%;background:#fff;color:var(--side);display:inline-flex;align-items:center;justify-content:center;font-weight:800;flex:none}
 #login{display:flex;flex-wrap:wrap;min-height:100vh}
 .hero{flex:1 1 520px;background:#1F6A99;color:#fff;padding:48px 64px;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
@@ -40,7 +40,7 @@ header.top{background:var(--side);color:#fff;min-height:56px;display:flex;flex-w
 header.top .link{color:#fff;text-decoration:underline}
 .center{max-width:1040px;margin:0 auto;padding:36px 20px}
 #app{display:flex;flex-wrap:wrap;min-height:100vh}
-aside{width:248px;background:var(--side);color:#fff;display:flex;flex-direction:column;gap:16px;padding:14px 8px}
+aside{width:220px;background:var(--side);color:#fff;display:flex;flex-direction:column;gap:16px;padding:14px 8px}
 aside nav{display:flex;flex-direction:column;gap:2px}
 aside nav button{border:0;background:none;color:#fff;text-align:left;padding:12px 16px;border-radius:8px;font-weight:600;font-size:15px;cursor:pointer}
 aside nav button[aria-current=page]{background:var(--side2)}
@@ -48,10 +48,22 @@ aside nav button[aria-current=page]{background:var(--side2)}
 .who .link{color:#fff;text-decoration:underline;display:block}
 .main{flex:999 1 640px;min-width:0}
 .bar{background:#fff;height:56px;display:flex;align-items:center;padding:0 24px;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:16px}
-#view{padding:24px 32px}
+#view{padding:20px;max-width:1200px}
 pre{margin:0;background:#22324D;color:#E6EDF7;border-radius:4px;padding:16px;font-size:12px;line-height:1.45;overflow:auto;max-height:480px}
 #toast{position:fixed;right:20px;bottom:20px;max-width:min(460px,90vw);background:#22324D;color:#fff;border-radius:6px;padding:12px 18px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #toast.err{background:#8E1F19}
 .note{background:#FFF6E0;border-radius:4px;padding:12px 16px;line-height:1.6}
+h2{margin:0;font-size:15px}
+.nowrap{white-space:nowrap}
+.status{display:flex;flex-direction:column;align-items:flex-start;gap:4px;white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end}
+.grid label.f,.stack>label.f{flex:none}
+#filter label.f{flex-basis:150px}
+.line{border:1px solid var(--l);border-radius:4px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:0}
+.nums dt{font-size:12px;color:var(--s)}
+.nums dd{margin:2px 0 0;font-weight:700;overflow-wrap:anywhere}
+.nums.total{background:var(--bg);border-radius:4px;padding:14px}
+.nums.total dd{font-size:17px}
 @media(max-width:760px){aside{width:100%;gap:8px}aside nav{flex-direction:row;flex-wrap:wrap}aside nav button{padding:8px 10px;font-size:13px}.who{margin-top:0;display:flex;flex-wrap:wrap;gap:12px}.hero{padding:28px}#view{padding:16px}}
 @media print{aside,.bar,.noprint,#toast{display:none!important}.card{box-shadow:none;padding:0}body{background:#fff}}
