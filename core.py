@@ -611,7 +611,7 @@ def list_companies(f, me=None):
     return out, "; ".join(notes) or "tidak ada database di respons"
 
 
-SERVER = "go.zahironline.com"
+SERVER = "demo.zahirerp.com"
 BASE = "https://" + SERVER
 # Header "client" = base64(client_id:client_secret) milik aplikasi web go.zahironline.com (ZahirOnline-GO).
 # Ini rahasia aplikasi: simpan hanya di environment variable.
@@ -630,7 +630,7 @@ def _find_key(o, key):
 
 
 def parse_server(txt):
-    """'go.zahironline.com' / 'https://x.com/' -> ('https', 'x.com')"""
+    """'demo.zahirerp.com' / 'https://x.com/' -> ('https', 'x.com')"""
     t = (txt or "").strip() or SERVER
     proto = "http" if t.lower().startswith("http://") else "https"
     host = re.sub(r"^https?://", "", t, flags=re.I).split("/")[0].strip()
