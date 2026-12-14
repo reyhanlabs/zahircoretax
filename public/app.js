@@ -148,9 +148,10 @@ const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU pe
   [/Nama pembeli/, "Nama pembeli"], [/Alamat/, "Alamat pembeli"], [/07\/08/, "Keterangan 07/08"], [/Kode transaksi/, "Kode transaksi"], [/diskon/i, "Cara hitung diskon"],
   [/tanpa PPN/, "Baris tanpa PPN"], [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
 const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
-const status = f => f.issues.length ? `<div class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}${f.issues.length > 1 ? ` +${f.issues.length - 1}` : ""}</span>
-    <button class="link" data-fix="${esc(f.id)}">Lengkapi ›</button></div>`
+// status satu baris; tombol "Lengkapi" punya kolom sendiri
+const status = f => f.issues.length ? `<span class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}</span>${f.issues.length > 1 ? `<span class="muted">+${f.issues.length - 1} lagi</span>` : ""}</span>`
   : `<span class="badge ${exported(f.id) ? "info" : "ok"}">${exported(f.id) ? "Sudah diexport" : "Siap"}</span>`;
+const fixButton = f => f.issues.length ? `<button class="btn o s" data-fix="${esc(f.id)}" aria-label="Lengkapi faktur ${esc(f.Referensi)}">Lengkapi</button>` : "";
 
 // ---------- panduan pengguna: ubah teks di sini bila tampilan aplikasi berubah ----------
 const GUIDE = [
@@ -169,7 +170,7 @@ const GUIDE = [
     <li>Lihat kolom <b>Status</b>. <b>Siap</b> bisa diexport. Label merah berarti ada yang harus dilengkapi.</li></ol>
     <p><b>Status export</b> mengatur daftar yang tampil: Belum diexport, Sudah diexport, atau Semua.</p>`],
   ["cek", "2. Cek & lengkapi", "review", `<ol>
-    <li>Klik <b>Lengkapi ›</b> pada faktur bermasalah, atau klik nomor fakturnya.</li>
+    <li>Klik <b>Lengkapi</b> pada faktur bermasalah, atau klik nomor fakturnya.</li>
     <li>Perbaiki data transaksi, pembeli, atau barang/jasa.</li>
     <li>Klik <b>Simpan</b>, atau <b>Simpan &amp; ke Generate XML</b>.</li></ol>
     <ul><li>Data <b>pembeli</b> berlaku untuk semua faktur pelanggan yang sama.</li>
@@ -232,10 +233,10 @@ const VIEWS = {
         ${S.data ? `<div class="row"><button class="btn o" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
           <button class="btn" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
       ${!S.data ? `<p class="muted">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted">Tidak ada faktur untuk periode dan status export ini.</p>`
-        : table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"]],
+        : table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
         rows.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
           `<div><button class="link" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button><div class="muted nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</div></div>`,
-          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f)])) + `<p class="muted">Terpilih ${n} faktur: ${ready} siap diexport, ${n - ready} perlu dilengkapi.</p>`}</div></div>`;
+          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `<p class="muted">Terpilih ${n} faktur: ${ready} siap diexport, ${n - ready} perlu dilengkapi.</p>`}</div></div>`;
   }],
 
   review: ["Cek & Lengkapi", () => {
@@ -289,7 +290,7 @@ const VIEWS = {
       <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
       ${S.xml ? `<div class="card stack"><h2>Preview XML</h2><pre>${esc(xml)}</pre></div>` : ""}
       ${bad.length ? `<div class="card stack"><div class="note">${bad.length} faktur belum lengkap dan <b>tidak ikut</b> diexport.</div>
-        ${table([["Faktur"],["Pelanggan"],["Status"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f)]))}</div>` : ""}
+        ${table([["Faktur"],["Pelanggan"],["Status"],["","r"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f), fixButton(f)]))}</div>` : ""}
       ${ready.length ? `<div class="card stack"><h2>Faktur yang diexport</h2>${table(head, ready.map(cells))}</div>` : ""}</div>`;
   }],
 
