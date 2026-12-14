@@ -97,3 +97,4 @@ h2{margin:0;font-size:15px}
 .guide p{margin:0}
 .faq{margin:0}.faq dt{font-weight:800}.faq dd{margin:0 0 10px}
 @media print{aside,.bar,.noprint,#toast{display:none!important}.card{box-shadow:none;padding:0}body{background:#fff}}
+input[type=file]{padding:7px 10px}

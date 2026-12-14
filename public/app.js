@@ -12,7 +12,7 @@ const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],[
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
 
 const S = {cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
-  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), data:null, sel:new Set(), current:"", report:"rekap",
+  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
 /* ---------- umum ---------- */
@@ -58,7 +58,9 @@ const trxList = () => S.cfg.kode_trx.map(([c, n]) => [c, `${c} - ${n}`]);
 const refList = (map, trx) => [["", "Pilih (khusus 07/08)"], ...(map[trx] || []).map(([c, n]) => [c, `${c} - ${n}`])];
 const lineKey = d => d.key;
 const linesOf = f => S.data.detail.filter(d => d.Baris === f.BARIS);
-const exported = id => S.done.has(id);
+// nomor seri faktur pajak disimpan per nomor faktur Zahir; yang sudah bernomor pasti sudah masuk Coretax
+const nsfpOf = f => S.nsfp[String(f.Referensi || "").trim().toLowerCase()];
+const exported = f => S.done.has(f.id) || !!nsfpOf(f);
 const labelOf = h => h.startsWith("<") ? "" : h;                 // judul kolom, dipakai di layar HP
 const notes = () => S.data && S.data.notes.length ? `<div class="note">${S.data.notes.map(esc).join("<br>")}</div>` : "";
 const table = (heads, rows, foot) => `<table><thead><tr>${heads.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${
@@ -109,7 +111,7 @@ async function openCompany(slug) {
   const c = S.companies.find(x => x.slug === slug);
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", xml:null, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
-    custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
+    nsfp:store.get(slug + "_nsfp", {}), pick:null, custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   S.settings.discount_mode ||= "persen";
   // daftar "sudah diexport" disimpan terpisah: riwayat dibatasi 50 unduhan, tandanya tidak boleh ikut hilang
   S.done = new Set([...store.get(slug + "_exported", []), ...S.history.flatMap(h => h.rows.map(r => r.id))]);
@@ -130,7 +132,7 @@ async function load(keep, fresh) {
   if (moveBuyerEdits(data.faktur)) data = {...await api("/api/preview", payload({})), seconds:data.seconds};
   const old = S.sel;
   S.data = data; S.xml = null;
-  S.sel = new Set(data.faktur.filter(f => keep ? old.has(f.id) : !exported(f.id)).map(f => f.id));
+  S.sel = new Set(data.faktur.filter(f => keep ? old.has(f.id) : !exported(f)).map(f => f.id));
 }
 // identitas pembeli disimpan per pelanggan, supaya semua faktur pelanggan yang sama ikut terlengkapi
 const BUYER = ["idtype", "npwp", "docno", "tku", "name", "address", "email"];
@@ -149,9 +151,10 @@ const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU pe
   [/tanpa PPN/, "Baris tanpa PPN"], [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
 const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
 // status satu baris; tombol "Lengkapi" punya kolom sendiri
-const status = f => f.issues.length ? `<span class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}</span>${f.issues.length > 1 ? `<span class="muted">+${f.issues.length - 1} lagi</span>` : ""}</span>`
-  : `<span class="badge ${exported(f.id) ? "info" : "ok"}">${exported(f.id) ? "Sudah diexport" : "Siap"}</span>`;
-const fixButton = f => f.issues.length ? `<button class="btn o s" data-fix="${esc(f.id)}" aria-label="Lengkapi faktur ${esc(f.Referensi)}">Lengkapi</button>` : "";
+const status = f => nsfpOf(f) ? `<span class="badge info" title="Nomor faktur pajak ${esc(nsfpOf(f).nsfp)}">Sudah ada NSFP</span>`
+  : f.issues.length ? `<span class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}</span>${f.issues.length > 1 ? `<span class="muted">+${f.issues.length - 1} lagi</span>` : ""}</span>`
+  : `<span class="badge ${exported(f) ? "info" : "ok"}">${exported(f) ? "Sudah diexport" : "Siap"}</span>`;
+const fixButton = f => f.issues.length && !nsfpOf(f) ? `<button class="btn o s" data-fix="${esc(f.id)}" aria-label="Lengkapi faktur ${esc(f.Referensi)}">Lengkapi</button>` : "";
 
 // ---------- panduan pengguna: ubah teks di sini bila tampilan aplikasi berubah ----------
 const GUIDE = [
@@ -182,7 +185,9 @@ const GUIDE = [
     <li>Buka <b>Generate XML</b>. Cek jumlah faktur, DPP, dan PPN.</li>
     <li>Klik <b>Preview XML</b> untuk memeriksa isi file.</li>
     <li>Klik <b>Unduh XML</b>. <b>Unduh Excel</b> menghasilkan template untuk converter Coretax.</li>
-    <li>Di Coretax buka <b>e-Faktur → Pajak Keluaran → Impor Data</b>, lalu pilih file XML.</li></ol>
+    <li>Di Coretax buka <b>e-Faktur → Pajak Keluaran → Impor Data</b>, lalu pilih file XML.</li>
+    <li>Setelah masuk, centang fakturnya, klik <b>Upload Faktur</b>, lalu tanda tangani secara elektronik.</li></ol>
+    <p>Nomor seri faktur pajak (NSFP) tidak diisi di file XML. Coretax memberikannya setelah faktur diupload dan disetujui.</p>
     <ul><li>Faktur yang belum lengkap <b>tidak ikut</b> diexport.</li>
     <li>Setiap unduhan menandai faktur sebagai "Sudah diexport", walaupun belum diimpor ke Coretax.</li>
     <li>Bila impor gagal: perbaiki datanya, pilih <b>Status export: Semua</b>, centang faktur itu, lalu unduh lagi.</li></ul>`],
@@ -193,6 +198,12 @@ const GUIDE = [
     <li><b>Riwayat export</b>: semua unduhan dari browser ini.</li>
     <li><b>Rekonsiliasi ERP vs export</b>: selisih PPN sekarang dengan saat diunduh.</li></ul>
     <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>`],
+  ["nsfp", "5. Ambil nomor faktur pajak", "report", `<ol>
+    <li>Di Coretax, ekspor daftar <b>Faktur Pajak Keluaran</b> ke Excel atau CSV.</li>
+    <li>Buka <b>Laporan</b>, pilih <b>Nomor faktur pajak (Coretax)</b>, lalu pilih file itu.</li>
+    <li>Bila kolom tidak dikenali, pilih kolom <b>Referensi</b> dan <b>Nomor Faktur Pajak</b>.</li></ol>
+    <ul><li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
+    <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
   ["kendala", "Kendala yang sering muncul", "", `<dl class="faq">
     <dt>NPWP penjual belum 16 digit</dt><dd>Isi di Default &amp; Mapping, lalu klik Simpan pengaturan.</dd>
     <dt>Baris tanpa PPN di Zahir</dt><dd>Pilih perlakuannya di Default &amp; Mapping.</dd>
@@ -218,7 +229,7 @@ const VIEWS = {
       ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`).join("")}</div>`],
 
   data: ["Pilih Transaksi", () => {
-    const rows = S.data ? S.data.faktur.filter(f => S.show === "all" || (S.show === "done") === exported(f.id)) : [];
+    const rows = S.data ? S.data.faktur.filter(f => S.show === "all" || (S.show === "done") === exported(f)) : [];
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
     const ready = chosen().filter(f => !f.issues.length).length;
     const n = chosen().length;
@@ -249,6 +260,7 @@ const VIEWS = {
     return `<div class="stack"><div class="card row">${field(`Faktur ${at + 1} dari ${list.length}`, select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}
         <button type="button" class="btn o" data-go="${esc(list[at - 1]?.id || "")}" ${at ? "" : "disabled"}>‹ Sebelumnya</button>
         <button type="button" class="btn o" data-go="${esc(list[at + 1]?.id || "")}" ${at < list.length - 1 ? "" : "disabled"}>Berikutnya ›</button></div>
+      ${nsfpOf(f) ? `<div class="note good">Nomor faktur pajak: <b>${esc(nsfpOf(f).nsfp)}</b>. Faktur ini sudah ada di Coretax, jangan diimpor lagi.</div>` : ""}
       ${f.issues.length ? `<div class="note"><b>Perlu dilengkapi:</b><br>${f.issues.map(esc).join("<br>")}</div>` : `<div class="note good">Faktur ini sudah lengkap.</div>`}
       <form id="invoice" class="stack">
       <div class="card stack"><h2>Transaksi</h2>
@@ -287,7 +299,7 @@ const VIEWS = {
       <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
       <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
         <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
-      <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
+      <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data, lalu Upload Faktur. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
       ${S.xml ? `<div class="card stack"><h2>Preview XML</h2><pre>${esc(xml)}</pre></div>` : ""}
       ${bad.length ? `<div class="card stack"><div class="note">${bad.length} faktur belum lengkap dan <b>tidak ikut</b> diexport.</div>
         ${table([["Faktur"],["Pelanggan"],["Status"],["","r"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f), fixButton(f)]))}</div>` : ""}
@@ -296,12 +308,13 @@ const VIEWS = {
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
-    const has = S.report === "history" ? S.history.length > 0 : all.length > 0;
-    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
+    const has = S.report === "history" ? S.history.length > 0 : S.report === "nsfp" ? all.length > 0 || Object.keys(S.nsfp).length > 0 : all.length > 0;
+    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
       <button class="btn o" id="csv" ${has ? "" : "disabled"}>Unduh CSV</button><button class="btn" id="print" ${has ? "" : "disabled"}>Cetak / PDF</button></div>`;
     let body;
     if (S.report === "history") body = table([["Waktu"],["Periode"],["Format"],["Faktur","r"],["PPN (Rp)","r"]],
       S.history.map(h => [esc(new Date(h.at).toLocaleString("id-ID")), esc(h.period.split(" s/d ").map(dmy).join(" s/d ")), esc(h.fmt.toUpperCase()), h.rows.length, money(sum(h.rows,"ppn"))]));
+    else if (S.report === "nsfp") body = nsfpReport(all);
     else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu.</p>`;
     else if (S.report === "item") {
       const m = new Map();
@@ -315,10 +328,10 @@ const VIEWS = {
       const last = new Map(); for (const h of [...S.history].reverse()) for (const r of h.rows) last.set(r.id, r.ppn);
       body = table([["No. faktur"],["PPN di ERP","r"],["PPN saat diexport","r"],["Selisih","r"]], all.map(f => [esc(f.Referensi), money(f.ppn),
         last.has(f.id) ? money(last.get(f.id)) : "Belum diexport", last.has(f.id) ? money(f.ppn - last.get(f.id)) : "-"]));
-    } else body = table([["No. faktur"],["Pelanggan"],["Kode"],["DPP (Rp)","r"],["DPP nilai lain","r"],["PPN (Rp)","r"]],
-      all.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), esc(f["Kode Transaksi"]), money(f.dpp), money(f.other), money(f.ppn)]),
-      ["Total","","", money(sum(all,"dpp")), money(sum(all,"other")), money(sum(all,"ppn"))]);
-    return `<div class="stack">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div>${body}</div></div>`;
+    } else body = table([["No. faktur"],["Nomor faktur pajak"],["Pelanggan"],["Kode"],["DPP (Rp)","r"],["DPP nilai lain","r"],["PPN (Rp)","r"]],
+      all.map(f => [esc(f.Referensi), esc(nsfpOf(f)?.nsfp || "-"), esc(f["Nama Pembeli"]), esc(f["Kode Transaksi"]), money(f.dpp), money(f.other), money(f.ppn)]),
+      ["Total","","","", money(sum(all,"dpp")), money(sum(all,"other")), money(sum(all,"ppn"))]);
+    return `<div class="stack">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : S.report === "nsfp" && !S.data ? "Nomor yang tersimpan di browser ini" : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div>${body}</div></div>`;
   }],
 
   defaults: ["Default & Mapping", () => {
@@ -343,6 +356,39 @@ const VIEWS = {
       <div class="actions"><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
   }]
 };
+
+function nsfpReport(all) {
+  const p = S.pick, saved = Object.entries(S.nsfp);
+  const rows = S.data ? all.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.ppn), esc(nsfpOf(f)?.nsfp || "Belum ada"), esc(nsfpOf(f)?.status || "-")])
+    : saved.map(([ref, v]) => [esc(ref.toUpperCase()), esc(v.nsfp), esc(v.status || "-")]);
+  const matched = all.filter(nsfpOf).length;
+  return `<div class="stack noprint"><div>Di Coretax, ekspor daftar <b>Faktur Pajak Keluaran</b> ke Excel atau CSV, lalu pilih filenya di sini. Faktur dicocokkan lewat kolom <b>Referensi</b>.</div>
+      <div class="row">${field("File ekspor Coretax (.xlsx / .csv)", '<input type="file" id="nsfpFile" accept=".xlsx,.csv,.txt">')}
+        ${saved.length ? `<button class="btn d" id="nsfpClear">Hapus semua nomor (${saved.length})</button>` : ""}</div>
+      ${p ? `<div class="note">Kolom tidak dikenali otomatis. Pilih kolomnya.</div><div class="row">
+        ${field("Kolom Referensi", select("refCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
+        ${field("Kolom Nomor Faktur Pajak", select("numCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
+        <button class="btn b" id="nsfpApply">Baca file</button></div>` : ""}</div>
+    ${S.data ? `<p class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor.</p>` : ""}
+    ${S.data ? table([["No. faktur"],["Pelanggan"],["PPN (Rp)","r"],["Nomor faktur pajak"],["Status Coretax"]], rows)
+      : table([["No. faktur"],["Nomor faktur pajak"],["Status Coretax"]], rows)}`;
+}
+
+async function readNsfp(file, cols) {
+  if (file.size > 2.8 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 2,8 MB). Ekspor per masa pajak.");
+  const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] || ""); r.onerror = () => fail(new Error("File tidak bisa dibaca.")); r.readAsDataURL(file); });
+  const r = await api("/api/nsfp", {name:file.name, data, ...cols});
+  if (r.ref_col === null || r.num_col === null) { S.pick = {headers:r.headers, file}; return go("report"); }
+  S.pick = null;
+  const found = Object.entries(r.found), skip = r.skipped;
+  for (const [ref, v] of found) S.nsfp[ref] = v;
+  if (found.length) store.set(S.slug + "_nsfp", S.nsfp);
+  go("report");
+  const why = [[skip.nomor_rusak, "nomor tidak utuh 17 digit (simpan sebagai teks, jangan diubah di Excel)"], [skip.tanpa_nomor, "belum bernomor"],
+    [skip.batal, "batal/draft/diganti"], [skip.tanpa_referensi, "tanpa Referensi"], [skip.ganda, "Referensi punya lebih dari satu nomor"]]
+    .filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+  toast(`${found.length} nomor faktur pajak terbaca.${why.length ? " Dilewati: " + why.join("; ") + "." : ""}`, !found.length || skip.nomor_rusak > 0 || skip.ganda > 0);
+}
 
 const empty = () => `<div class="card stack"><div>${S.data ? "Belum ada faktur yang dipilih." : "Belum ada data. Tampilkan transaksi dulu."}</div>
   <div><button class="btn b" data-view="data">Ke Pilih Transaksi</button></div></div>`;
@@ -432,9 +478,17 @@ document.addEventListener("click", e => {
   });
   if (b.id === "download") return run(b, () => download("xml"));
   if (b.id === "xlsx") return run(b, () => download("xlsx"));
+  if (b.id === "nsfpApply") {
+    if (!$("refCol").value || !$("numCol").value) return toast("Pilih kedua kolom dulu.", true);
+    return run(b, () => readNsfp(S.pick.file, {ref_col:+$("refCol").value, num_col:+$("numCol").value}));
+  }
+  if (b.id === "nsfpClear") {
+    if (!confirm("Hapus semua nomor faktur pajak yang tersimpan di browser ini? Nomor di Coretax tidak berubah.")) return;
+    S.nsfp = {}; store.set(S.slug + "_nsfp", S.nsfp); return go("report");
+  }
   if (b.id === "csv") {
     const rows = [...document.querySelectorAll("#reportBody tr")].map(tr => [...tr.cells].map(c => {
-      let v = c.innerText.replace(/\n/g, " "); if (/^[=+\-@]/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }).join(";"));
+      let v = c.innerText.replace(/\n/g, " "); if (/^[=+\-@]/.test(v) || /^\d{16,}$/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; }).join(";"));
     save(new Blob(["﻿" + rows.join("\r\n")], {type:"text/csv"}), `laporan_${S.report}.csv`);
   }
 });
@@ -447,7 +501,8 @@ document.addEventListener("change", e => {
   if (t.id === "d2") { S.f2 = t.value; return; }
   if (t.id === "show") { S.show = t.value; return go("data"); }
   if (t.id === "pick") { if (!leave()) { t.value = S.current; return; } S.current = t.value; return go("review"); }
-  if (t.id === "report") { S.report = t.value; return go("report"); }
+  if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
+  if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya
   if (t.id === "npwp" && t.closest("#invoice")) {
     const n = t.value.replace(/\D/g, ""), tku = $("invoice").querySelector("#tku"), type = $("invoice").querySelector("#idtype");

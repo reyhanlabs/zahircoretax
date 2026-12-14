@@ -331,3 +331,26 @@ def test_data_besar_dikompres(client, monkeypatch):
     monkeypatch.setattr(web.demo, "fetch", lambda f: (fak, []))
     r = client.post("/api/preview", json=body(), headers={**DEMO, "Accept-Encoding": "gzip"})
     assert r.headers["Content-Encoding"] == "gzip" and len(json.loads(gzip.decompress(r.data))["faktur"]) == 3000
+
+
+def test_baca_ekspor_coretax(client):
+    import base64, io
+    from openpyxl import Workbook
+    n = lambda bb, x: f"04{bb}26{x:011d}"
+    wb = Workbook(); ws = wb.active
+    ws.append(["Daftar Faktur"]); ws.append(["NPWP Pembeli", "Nomor Faktur Pajak", "Referensi", "Status Faktur"])
+    for row in [["1", n("00", 1), "INV-001", "APPROVED"], ["1", n("01", 1), "INV-001", "APPROVED"], ["1", n("00", 2), "INV-002", "CANCELED"],
+                ["1", 4002600000000000, "INV-003", "APPROVED"], ["1", "", "INV-004", "CREATED"], ["1", n("00", 5), "", "APPROVED"],
+                ["1", n("00", 6), "INV-006", "APPROVED"], ["1", n("00", 7), "INV-006", "APPROVED"]]:
+        ws.append(row)
+    buf = io.BytesIO(); wb.save(buf)
+    send = lambda name, raw, **kw: client.post("/api/nsfp", json={"name": name, "data": base64.b64encode(raw).decode(), **kw}, headers=DEMO)
+    r = send("a.xlsx", buf.getvalue()).get_json()
+    assert r["found"] == {"inv-001": {"nsfp": n("01", 1), "status": "APPROVED"}}
+    assert r["skipped"] == {"tanpa_referensi": 1, "tanpa_nomor": 1, "batal": 1, "nomor_rusak": 1, "ganda": 1}
+    csv = f"Kolom A;Kolom B\nINV-009;{n('00', 9)}\n".encode()
+    r = send("a.csv", csv).get_json()
+    assert r["num_col"] is None and r["headers"] == ["Kolom A", "Kolom B"]
+    r = send("a.csv", csv, ref_col=0, num_col=1).get_json()
+    assert r["found"]["inv-009"]["nsfp"] == n("00", 9)
+    assert send("a.pdf", b"abc").status_code == 400 and send("a.xlsx", b"PKrusak").status_code == 400

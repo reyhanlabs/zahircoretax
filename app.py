@@ -1,4 +1,5 @@
 """Zahir ERP - Coretax: API Flask (Vercel mendeteksi `app`). Password tidak disimpan; data pajak hanya ditahan di memori function beberapa menit."""
+import base64
 import datetime as dt
 import gzip
 import hashlib
@@ -13,11 +14,12 @@ from werkzeug.exceptions import HTTPException
 
 import core
 import demo
+import nsfp
 import rules
 
 app = Flask(__name__)
 PUBLIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024       # batas Vercel 4,5 MB
 DEMO_ON = os.environ.get("DEMO_MODE", "1") == "1"
 
 ALLOWED = [s.strip().lower().lstrip(".") for s in
@@ -345,6 +347,19 @@ def export(fmt):
     buf = core.build_xlsx(fak, det, npwp) if fmt == "xlsx" else core.build_xml(fak, det, npwp)
     mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if fmt == "xlsx" else "application/xml"
     return send_file(buf, mimetype=mime, as_attachment=True, download_name=f"Faktur_Keluaran_{b['d1']}_{b['d2']}.{fmt}")
+
+
+@app.post("/api/nsfp")
+def read_nsfp():
+    """Ambil nomor seri faktur pajak dari file ekspor Coretax. File tidak disimpan."""
+    if not request.headers.get("Authorization", "")[7:].strip(): raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
+    b = body()
+    try: data = base64.b64decode(str(b.get("data") or ""), validate=True)
+    except ValueError: raise ApiError("File tidak bisa dibaca.")
+    if not data: raise ApiError("File kosong.")
+    col = lambda k: b[k] if isinstance(b.get(k), int) else None
+    try: return jsonify(nsfp.parse(str(b.get("name") or ""), data, col("ref_col"), col("num_col")))
+    except ValueError as ex: raise ApiError(str(ex))
 
 
 @app.after_request
