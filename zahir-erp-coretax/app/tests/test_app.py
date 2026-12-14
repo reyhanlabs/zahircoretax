@@ -1,0 +1,138 @@
+"""Jalankan: python -m pytest -q  (tidak perlu akun Zahir; server Zahir ditiru)."""
+import json
+import os
+import sys
+from xml.etree import ElementTree as ET
+
+import pytest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import app as web
+import core
+import rules
+
+SETTINGS = {"npwp": "0099887766554000", "discount_mode": "persen"}
+DEMO = {"Authorization": "Bearer demo"}
+
+
+@pytest.fixture
+def client():
+    return web.app.test_client()
+
+
+def body(**kw):
+    return {"slug": "contoh.demo", "d1": "2026-11-01", "d2": "2026-11-30", "settings": SETTINGS, **kw}
+
+
+def preview(client, **kw):
+    r = client.post("/api/preview", json=body(**kw), headers=DEMO)
+    assert r.status_code == 200, r.get_json()
+    return r.get_json()
+
+
+def test_hitung_dpp_nilai_lain_dan_diskon(client):
+    f = {x["Referensi"]: x for x in preview(client)["faktur"]}
+    assert (f["INV-001"]["dpp"], f["INV-001"]["other"], f["INV-001"]["ppn"]) == (12000000, 11000000, 1320000)
+    assert f["INV-004"]["dpp"] == 1080000 and f["INV-004"]["ppn"] == 118800          # diskon 10 persen
+
+
+@pytest.mark.parametrize("mode,dpp", [("baris", 1199990), ("satuan", 1199990), ("persen", 1080000)])
+def test_cara_diskon(client, mode, dpp):
+    f = preview(client, settings={**SETTINGS, "discount_mode": mode})["faktur"][3]
+    assert f["dpp"] == dpp
+
+
+def test_diskon_belum_dipilih_menahan_export(client):
+    f = preview(client, settings={"npwp": SETTINGS["npwp"]})["faktur"]
+    assert any("diskon" in i for i in f[3]["issues"]) and not f[0]["issues"]
+
+
+def test_kode_01_tanpa_dpp_nilai_lain(client):
+    f = preview(client, invoice_edits={"demo-2026-11-1": {"trx": "01"}})["faktur"][0]
+    assert f["other"] == f["dpp"] and f["ppn"] == 1440000
+
+
+def test_npwp_kosong_lalu_dilengkapi(client):
+    assert preview(client)["faktur"][2]["issues"]
+    fixed = preview(client, invoice_edits={"demo-2026-11-3": {"npwp": "0011223344556000", "idtype": "TIN", "tku": "0011223344556000000000"}})
+    assert fixed["faktur"][2]["issues"] == []
+
+
+def test_export_xml_hanya_yang_dipilih_dan_lengkap(client):
+    r = client.post("/api/export/xml", json=body(ids=["demo-2026-11-1", "demo-2026-11-4"],
+                    item_edits={"kertas a4": {"unit": "UM.0018"}}), headers=DEMO)
+    assert r.status_code == 200
+    root = ET.fromstring(r.data)
+    inv = root.findall("./ListOfTaxInvoice/TaxInvoice")
+    assert [i.findtext("RefDesc") for i in inv] == ["INV-001", "INV-004"]
+    assert root.findtext("TIN") == SETTINGS["npwp"]
+    assert inv[0].findtext("TaxInvoiceDate") == "2026-11-11"
+    g = inv[0].find("./ListOfGoodService/GoodService")
+    assert (g.findtext("Unit"), g.findtext("OtherTaxBase"), g.findtext("VAT")) == ("UM.0018", "11000000", "1320000")
+    assert inv[1].findtext(".//TotalDiscount") == "120000"
+    bad = client.post("/api/export/xml", json=body(ids=["demo-2026-11-3"]), headers=DEMO)
+    assert bad.status_code == 400 and "INV-003" in bad.get_json()["error"]
+    assert client.post("/api/export/xml", json=body(ids=[]), headers=DEMO).status_code == 400
+
+
+def test_export_excel(client):
+    r = client.post("/api/export/xlsx", json=body(ids=["demo-2026-11-1"]), headers=DEMO)
+    assert r.status_code == 200 and r.data[:2] == b"PK"
+
+
+def test_token_demo_tidak_berlaku_untuk_data_asli(client):
+    r = client.post("/api/preview", json={**body(), "slug": "asli.zahironline.com", "server": "evil.example.com"}, headers=DEMO)
+    assert r.status_code == 400
+
+
+class Fake:
+    def __init__(self, data, status=200):
+        self.status_code, self.text, self.encoding = status, json.dumps(data), "utf-8"
+        self._data = data
+
+    def json(self):
+        return self._data
+
+
+def test_alur_zahir_tiruan(client, monkeypatch):
+    """login -> daftar perusahaan -> preview, dengan respons Zahir ditiru."""
+    monkeypatch.setattr(core, "CLIENT_B64", "dGVzOnRlcw==")
+    core._COL_CACHE.clear()
+
+    def get(url, **kw):
+        if url.endswith("/api/v2/me"):
+            return Fake({"access_token": "tok", "email": "u@x.id"})
+        return Fake([{"company": {"name": "PT Uji", "membership": {"status": "active"}}, "slug": "uji.zahironline.com"}])
+
+    def post(url, **kw):
+        q = kw["files"]["query"][1]
+        if "itemsale i" in q:
+            return Fake([{"Baris": 1, "Barang/Jasa": "A", "Kode Barang Jasa": "", "Nama Barang Jasa": "Kursi", "Nama Satuan Ukur": "UM.0033",
+                          "Harga Satuan": "100000", "Jumlah Barang Jasa": "3", "Total Diskon": "0", "DPP": "300000", "DPP Nilai Lain": "275000",
+                          "Tarif PPN": "12", "PPN": "33000", "Tarif PPnBM": "0", "PPnBM": "0"}])
+        if "FROM header h" in q:
+            return Fake([{"BARIS": 1, "_id": "abc", "Tanggal Faktur": "11/05/2026", "Jenis Faktur": "Normal", "Kode Transaksi": None,
+                          "Keterangan Tambahan": "", "Dokumen Pendukung": "", "Period Dok Pendukung": "", "Referensi": "SJ1", "Cap Fasilitas": "",
+                          "ID TKU Penjual": "", "NPWP/NIK Pembeli": "001234567890100", "Jenis ID Pembeli": "TIN", "Negara Pembeli": "ID",
+                          "Nomor Dokumen": "", "Nama Pembeli": "PT Beli", "Alamat Pembeli": "Jakarta", "Email Pembeli": "", "ID TKU Pembeli": ""}])
+        return Fake([{"ok": 0, "ok2": 0}])
+
+    monkeypatch.setattr(web.requests, "get", get)
+    monkeypatch.setattr(core.requests, "get", get)
+    monkeypatch.setattr(core.requests, "post", post)
+
+    r = client.post("/api/login", json={"server": "go.zahironline.com", "email": "u@x.id", "password": "x"}).get_json()
+    assert r["companies"][0]["slug"] == "uji.zahironline.com"
+    p = client.post("/api/preview", headers={"Authorization": "Bearer tok"}, json={
+        "server": r["server"], "slug": "uji.zahironline.com", "d1": "2026-11-01", "d2": "2026-11-30", "settings": SETTINGS})
+    f = p.get_json()["faktur"][0]
+    assert f["id"] == "abc" and f["ppn"] == 33000 and f["issues"] == []
+
+
+def test_server_di_luar_daftar_ditolak(client):
+    r = client.post("/api/login", json={"server": "127.0.0.1", "email": "a", "password": "b"})
+    assert r.status_code == 400
+
+
+def test_diskon_tanpa_mode_tidak_dipotong():
+    assert rules.discount_amount(rules.D(2), rules.D(100), rules.D(10), "") == 0
