@@ -268,8 +268,8 @@ document.addEventListener("change", e => {
 
 $("coQ").addEventListener("input", renderCompanies);
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
-  const r = await api("/api/login", {server:$("server").value, email:$("email").value, password:$("password").value});
-  store.set("server", $("server").value); store.set("email", $("email").value); await enter(r);
+  const r = await api("/api/login", {server:$("server").value, slug:$("loginSlug").value, email:$("email").value, password:$("password").value});
+  store.set("server", $("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); await enter(r);
 }); });
 $("btnDemo").addEventListener("click", e => run(e.target, async () => enter(await api("/api/demo", {}))));
 $("manualForm").addEventListener("submit", e => { e.preventDefault(); run(null, () => openCompany($("manualSlug").value.trim().toLowerCase())); });
@@ -316,7 +316,7 @@ document.addEventListener("submit", e => {
   S.d1 = iso(new Date(t.getFullYear(), t.getMonth(), 1)); S.d2 = iso(new Date(t.getFullYear(), t.getMonth() + 1, 0));
   try {
     S.cfg = await api("/api/config");
-    $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", "");
+    $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", ""); $("loginSlug").value = store.get("loginSlug", "");
     $("btnDemo").hidden = !S.cfg.demo;
   } catch (e) { toast("Server aplikasi tidak bisa dihubungi: " + e.message, true); }
 })();

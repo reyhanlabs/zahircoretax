@@ -136,3 +136,26 @@ def test_server_di_luar_daftar_ditolak(client):
 
 def test_diskon_tanpa_mode_tidak_dipotong():
     assert rules.discount_amount(rules.D(2), rules.D(100), rules.D(10), "") == 0
+
+
+def test_login_kirim_slug_dan_coba_semua_client(client, monkeypatch):
+    monkeypatch.setattr(core, "CLIENT_B64", "Yjpi")
+    monkeypatch.setattr(web, "GO_CLIENT_B64", "YTph")
+    seen = []
+
+    def get(url, **kw):
+        if url.endswith("/api/v2/me"):
+            seen.append((kw["headers"]["client"], kw["headers"].get("slug")))
+            if kw["headers"]["client"] == "YTph": return Fake({"message": "client tidak dikenal"}, 500)
+            return Fake({"access_token": "tok"})
+        return Fake([])
+
+    monkeypatch.setattr(web.requests, "get", get)
+    monkeypatch.setattr(core.requests, "get", get)
+    body = {"server": "demo.zahirerp.com", "slug": "uji.zahironline.com", "email": "u@x.id", "password": "x"}
+    r = client.post("/api/login", json=body).get_json()
+    assert seen == [("YTph", "uji.zahironline.com"), ("Yjpi", "uji.zahironline.com")]
+    assert r["companies"][0]["slug"] == "uji.zahironline.com"
+    monkeypatch.setattr(core.requests, "get", lambda url, **kw: Fake({"message": "Akun terkunci"}, 401))
+    bad = client.post("/api/login", json=body)
+    assert bad.status_code == 401 and "HTTP 401, Akun terkunci" in bad.get_json()["error"]

@@ -637,12 +637,12 @@ def parse_server(txt):
     return proto, host or SERVER
 
 
-def login(email, password, base=BASE, client=CLIENT_B64):
+def login(email, password, base=BASE, client=CLIENT_B64, slug=""):
     """Login = GET /api/v2/me dengan Basic auth (email:password) + header client; respons memuat token."""
     basic = base64.b64encode(f"{email}:{password}".encode()).decode()
-    r = requests.get(base + "/api/v2/me", timeout=60, headers={
-        "Authorization": "Basic " + basic, "client": client,
-        "Accept": "application/json", "Content-Language": "id"})
+    headers = {"Authorization": "Basic " + basic, "client": client, "Accept": "application/json", "Content-Language": "id"}
+    if slug: headers["slug"] = slug                # server ERP: web-nya ikut mengirim nama database saat login
+    r = requests.get(base + "/api/v2/me", timeout=60, headers=headers)
     if r.status_code >= 400:
         raise RuntimeError(f"Login gagal (HTTP {r.status_code}): {r.text[:200]}")
     data = r.json()

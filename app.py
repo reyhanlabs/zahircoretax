@@ -200,6 +200,17 @@ def is_demo(b):
     return DEMO_ON and request.headers.get("Authorization") == "Bearer " + demo.TOKEN and b.get("slug") == demo.SLUG
 
 
+def login_error(failures):
+    """Tampilkan kode dan pesan asli Zahir supaya penyebabnya bisa dilacak."""
+    text = failures[-1]
+    m = re.search(r"HTTP (\d+)", text)
+    code = int(m.group(1)) if m else 502
+    found = re.search(r'"(?:message|error_description|error)"\s*:\s*"((?:[^"\\]|\\.){1,160})"', text)
+    detail = f" Jawaban Zahir: HTTP {code}" + (f", {found.group(1)}" if found else "") + "."
+    head = "Email atau password salah, atau akun tidak dikenal di server ini." if code in (400, 401) else "Login gagal."
+    return ApiError(head + detail, code if code in (400, 401, 403) else 502)
+
+
 @app.post("/api/login")
 def login():
     b = body()
@@ -207,26 +218,23 @@ def login():
     if not email or not pw: raise ApiError("Email dan password wajib diisi.")
     proto, host = server_of(b.get("server"))
     base = f"{proto}://{host}"
+    slug = str(b.get("slug") or "").strip().lower()
+    if slug and not re.fullmatch(r"[\w.-]{3,120}", slug): raise ApiError("Nama database tidak valid.")
     tries = client_list(host)
     tok = me = used = None
-    for i, client in enumerate(tries):
+    failures = []
+    for client in tries:                              # semua client dicoba sebelum menyerah
         try:
-            tok, me = core.login(email, pw, base, client)
+            tok, me = core.login(email, pw, base, client, slug)
             used = client
             break
         except RuntimeError as ex:
-            m = re.search(r"HTTP (\d+)", str(ex))
-            code = int(m.group(1)) if m else 502
-            if code == 401 and i < len(tries) - 1:
-                continue                                  # coba client berikutnya
-            # Pesan mentah dari Zahir berupa JSON; tampilkan versi singkat yang jelas di layar login.
-            if code in (400, 401):
-                raise ApiError("Email atau password salah. Periksa kembali akun Zahir Anda.", 401)
-            if code == 403:
-                raise ApiError("Akun ini tidak diizinkan masuk ke server tersebut.", 403)
-            raise ApiError(f"Login gagal (HTTP {code}). Coba lagi atau periksa alamat server.", 502)
+            failures.append(str(ex))
+    if not used: raise login_error(failures)
     tries = [used] + [x for x in tries if x != used]      # client yang berhasil dicoba lebih dulu
     cos, note = companies_full(tok, proto, host, tries, me)
+    if slug and not any(c.get("slug") == slug for c in cos):
+        cos = [{"name": slug.split(".")[0], "slug": slug, "version": "", "edition": "", "expired": "", "status": ""}] + cos
     return jsonify(token=tok, server=host, user=user_of(me), companies=cos, note=note)
 
 
