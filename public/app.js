@@ -52,11 +52,34 @@ const table = (heads, rows, foot) => `<table><thead><tr>${heads.map(h => `<th cl
   rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][1] || ""}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" class="muted">Belum ada data.</td></tr>`
   }</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<td class="${heads[i][1] || ""}">${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
 
+/* ---------- sesi: bertahan saat halaman di-refresh, hilang saat tab ditutup ---------- */
+const SESSION = "zec_session";
+function remember() {
+  if (!S.token) return;
+  try {
+    sessionStorage.setItem(SESSION, JSON.stringify({token:S.token, server:S.server, user:S.user, companies:S.companies,
+      slug:$("app").hidden ? "" : S.slug, view:S.view, d1:S.d1, d2:S.d2, loaded:!!S.data}));
+  } catch { /* browser memblokir penyimpanan: cukup login ulang setelah refresh */ }
+}
+const forget = () => { try { sessionStorage.removeItem(SESSION); } catch {} };
+async function restore() {
+  let k; try { k = JSON.parse(sessionStorage.getItem(SESSION)); } catch {}
+  if (!k || !k.token) return;
+  await enter(k);
+  if (!k.slug) return;
+  try {
+    await openCompany(k.slug);
+    S.d1 = k.d1; S.d2 = k.d2;
+    if (k.loaded) await load(false);
+    go(VIEWS[k.view] ? k.view : "data");
+  } catch (e) { logout(); toast("Sesi berakhir, silakan login ulang. " + e.message, true); }
+}
+
 /* ---------- login & perusahaan ---------- */
 async function enter(r) {
   Object.assign(S, {token:r.token, server:r.server, user:r.user, companies:r.companies});
   $("password").value = ""; $("userName").textContent = r.user.email || r.user.name || "";
-  renderCompanies(); screen("companies");
+  renderCompanies(); screen("companies"); remember();
   if (r.note) toast("Daftar perusahaan tidak tersedia: " + r.note, true);
 }
 function renderCompanies() {
@@ -79,6 +102,7 @@ async function openCompany(slug) {
   if (!S.settings.npwp) toast("Isi NPWP penjual dan cek nilai default dulu.");
 }
 function logout() {
+  forget();
   Object.assign(S, {token:"", slug:"", data:null, companies:[], sel:new Set()});
   $("view").innerHTML = ""; screen("login");
 }
@@ -218,6 +242,7 @@ function go(view) {
   $("title").textContent = VIEWS[view][0];
   $("view").innerHTML = VIEWS[view][1]();
   for (const b of $("nav").children) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
+  remember();
 }
 
 /* ---------- aksi ---------- */
@@ -239,7 +264,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.act === "logout") return logout();
-  if (d.act === "switch") return screen("companies");
+  if (d.act === "switch") { screen("companies"); return remember(); }
   if (d.open) return run(b, () => openCompany(d.open));
   if (d.view) return go(d.view);
   if (d.edit) { S.sel.add(d.edit); S.current = d.edit; return go("review"); }
@@ -344,5 +369,6 @@ document.addEventListener("submit", e => {
     S.cfg = await api("/api/config");
     $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", ""); $("loginSlug").value = store.get("loginSlug", "");
     $("btnDemo").hidden = !S.cfg.demo;
+    await restore();
   } catch (e) { toast("Server aplikasi tidak bisa dihubungi: " + e.message, true); }
 })();
