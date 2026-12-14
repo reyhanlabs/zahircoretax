@@ -146,7 +146,66 @@ const status = f => f.issues.length ? `<div class="status" title="${esc(f.issues
     <button class="link" data-fix="${esc(f.id)}">Lengkapi ›</button></div>`
   : `<span class="badge ${exported(f.id) ? "info" : "ok"}">${exported(f.id) ? "Sudah diexport" : "Siap"}</span>`;
 
+// ---------- panduan pengguna: ubah teks di sini bila tampilan aplikasi berubah ----------
+const GUIDE = [
+  ["awal", "Pengaturan awal (sekali per perusahaan)", "defaults", `<ol>
+    <li>Buka <b>Default &amp; Mapping</b>.</li>
+    <li>Isi <b>NPWP penjual</b> 16 digit. NPWP badan lama 15 digit otomatis ditambah 0 di depan. Orang pribadi penduduk memakai NIK.</li>
+    <li>Cek kode transaksi, kode barang, kode jasa, dan tarif PPN.</li>
+    <li>Bila ada diskon, pilih <b>Cara hitung diskon</b>. Cocokkan dulu dengan cetakan faktur di Zahir.</li>
+    <li>Klik <b>Simpan pengaturan</b>.</li></ol>
+    <p><b>Mapping satuan</b> terisi setelah data ditampilkan. Pilihan "Otomatis" memakai kode yang tertulis di dalam kurung.</p>`],
+  ["pilih", "1. Pilih transaksi", "data", `<ol>
+    <li>Isi <b>Dari tanggal</b> dan <b>Sampai tanggal</b>, lalu klik <b>Tampilkan</b>.</li>
+    <li>Centang faktur yang akan diproses. Faktur yang belum pernah diunduh otomatis tercentang.</li>
+    <li>Lihat kolom <b>Status</b>. <b>Siap</b> bisa diexport. Label merah berarti ada yang harus dilengkapi.</li></ol>
+    <p><b>Status export</b> mengatur daftar yang tampil: Belum diexport, Sudah diexport, atau Semua.</p>`],
+  ["cek", "2. Cek & lengkapi", "review", `<ol>
+    <li>Klik <b>Lengkapi ›</b> pada faktur bermasalah, atau klik nomor fakturnya.</li>
+    <li>Perbaiki data transaksi, pembeli, atau barang/jasa.</li>
+    <li>Klik <b>Simpan</b>, atau <b>Simpan &amp; ke Generate XML</b>.</li></ol>
+    <ul><li>Data <b>pembeli</b> berlaku untuk semua faktur pelanggan yang sama.</li>
+    <li>Jenis, kode, dan satuan diingat per <b>nama barang/jasa</b>.</li>
+    <li>Pembeli tanpa NPWP: pilih jenis identitas <b>NIK</b> lalu isi NIK. Untuk paspor atau lainnya, isi <b>Nomor dokumen</b>.</li>
+    <li>Kode transaksi <b>07</b> dan <b>08</b> wajib memilih keterangan tambahan dan cap fasilitas.</li>
+    <li><b>Hapus koreksi</b> mengembalikan data faktur ke data Zahir.</li></ul>`],
+  ["xml", "3. Generate XML dan impor ke Coretax", "export", `<ol>
+    <li>Buka <b>Generate XML</b>. Cek jumlah faktur, DPP, dan PPN.</li>
+    <li>Klik <b>Preview XML</b> untuk memeriksa isi file.</li>
+    <li>Klik <b>Unduh XML</b>. <b>Unduh Excel</b> menghasilkan template untuk converter Coretax.</li>
+    <li>Di Coretax buka <b>e-Faktur → Pajak Keluaran → Impor Data</b>, lalu pilih file XML.</li></ol>
+    <ul><li>Faktur yang belum lengkap <b>tidak ikut</b> diexport.</li>
+    <li>Setiap unduhan menandai faktur sebagai "Sudah diexport", walaupun belum diimpor ke Coretax.</li>
+    <li>Bila impor gagal: perbaiki datanya, pilih <b>Status export: Semua</b>, centang faktur itu, lalu unduh lagi.</li></ul>`],
+  ["laporan", "4. Laporan", "report", `<ul>
+    <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
+    <li><b>Detail per barang/jasa</b>: total qty, DPP, dan PPN per nama.</li>
+    <li><b>Faktur belum siap</b>: daftar yang masih harus dilengkapi.</li>
+    <li><b>Riwayat export</b>: semua unduhan dari browser ini.</li>
+    <li><b>Rekonsiliasi ERP vs export</b>: selisih PPN sekarang dengan saat diunduh.</li></ul>
+    <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>`],
+  ["kendala", "Kendala yang sering muncul", "", `<dl class="faq">
+    <dt>NPWP penjual belum 16 digit</dt><dd>Isi di Default &amp; Mapping, lalu klik Simpan pengaturan.</dd>
+    <dt>Ada diskon: pilih cara hitung diskon</dt><dd>Pilih di Default &amp; Mapping.</dd>
+    <dt>Daftar faktur kosong</dt><dd>Cek periode dan pilihan Status export.</dd>
+    <dt>Data di Zahir sudah diubah tetapi belum berubah di sini</dt><dd>Klik Tampilkan untuk menarik data terbaru.</dd>
+    <dt>Sesi berakhir atau token ditolak</dt><dd>Login ulang.</dd>
+    <dt>Email atau password salah</dt><dd>Cek nama server. Untuk server ERP, isi juga Nama database.</dd></dl>`],
+  ["perhatian", "Hal yang perlu diperhatikan", "", `<ul>
+    <li>Pengaturan, koreksi, dan riwayat export tersimpan <b>di browser ini saja</b>. Pengguna atau komputer lain tidak melihatnya, jadi hati-hati export ganda.</li>
+    <li>Menghapus data browser ikut menghapus semuanya.</li>
+    <li>Koreksi di aplikasi ini <b>tidak mengubah data di Zahir</b>.</li>
+    <li>Sebelum export banyak, coba impor 1–2 faktur dan cocokkan angkanya dengan faktur di Zahir.</li></ul>`],
+];
+
 const VIEWS = {
+  help: ["Panduan", () => `<div class="stack guide">
+    <div class="card stack"><div class="between"><h1>Panduan pengguna</h1><button class="btn o noprint" id="print">Cetak / PDF</button></div>
+      <div>Urutan kerja: <b>Pilih Transaksi → Cek &amp; Lengkapi → Generate XML → impor di Coretax</b>.</div>
+      <div class="row noprint">${GUIDE.map(([id, title]) => `<button class="btn o s" data-jump="${id}">${title}</button>`).join("")}</div></div>
+    ${GUIDE.map(([id, title, view, body]) => `<div class="card stack" id="g-${id}"><h2>${title}</h2>${body}
+      ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`).join("")}</div>`],
+
   data: ["Pilih Transaksi", () => {
     const rows = S.data ? S.data.faktur.filter(f => S.show === "all" || (S.show === "done") === exported(f.id)) : [];
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
@@ -341,6 +400,7 @@ document.addEventListener("click", e => {
     if (!confirm(`Hapus koreksi untuk "${d.forget}"? Jenis, kode, dan satuan kembali ke default.`)) return;
     return run(b, async () => { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); if (S.data) await load(true); go("defaults"); });
   }
+  if (d.jump) return $("g-" + d.jump).scrollIntoView({behavior:"smooth", block:"start"});
   if (b.id === "print") return window.print();
   if (b.id === "reset") {
     if (!confirm("Hapus semua koreksi faktur ini? Data pembeli (untuk semua faktur pelanggan ini) serta jenis, kode, dan satuan barangnya kembali ke data Zahir.")) return;

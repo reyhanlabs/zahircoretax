@@ -90,4 +90,9 @@ h2{margin:0;font-size:15px}
 #view td select{min-width:0;max-width:65%}
 .actions .btn{flex:1 1 auto;white-space:normal;height:auto;min-height:40px}.grow{display:none}
 }
+.guide .card{max-width:860px;width:100%;line-height:1.7;scroll-margin-top:12px}
+.guide .btn.s{height:auto;min-height:32px;white-space:normal}
+.guide ol,.guide ul{margin:0;padding-left:22px}
+.guide p{margin:0}
+.faq{margin:0}.faq dt{font-weight:800}.faq dd{margin:0 0 10px}
 @media print{aside,.bar,.noprint,#toast{display:none!important}.card{box-shadow:none;padding:0}body{background:#fff}}
