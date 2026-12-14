@@ -36,7 +36,7 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 - **Diskon:** belum dipastikan apakah angka diskon di Zahir berupa persen, rupiah per baris, atau per satuan.
   Cocokkan satu faktur berdiskon dengan Zahir, lalu pilih di Default & Mapping.
   Selama belum dipilih, faktur berdiskon tidak bisa diexport.
-- Satuan default selalu `UM.0033` (Lainnya); ubah per barang di Cek & Lengkapi.
+- Satuan diambil dari tabel `unit` Zahir (`itemsale.unit_id`) lalu dipetakan di Default & Mapping; yang tidak dikenali jadi `UM.0033`. Belum diuji ke database asli.
 - Barang atau jasa ditentukan dari ada tidaknya `product_id`.
 
 ## Batasan versi ini

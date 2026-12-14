@@ -9,7 +9,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("zec_" + k, JSON.stringify(v)); } catch { toast("Browser menolak menyimpan data lokal.", true); } }
 };
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
-const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"", ket:"", cap:""};
+const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"", ket:"", cap:"", unit_map:{}};
 
 const S = {cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
   settings:{...DEFAULTS}, invoiceEdits:{}, itemEdits:{}, history:[], data:null, sel:new Set(), current:"", report:"rekap",
@@ -131,7 +131,7 @@ const VIEWS = {
           ${field("ID TKU pembeli", input("tku", f["ID TKU Pembeli"]))}</div>
         <div class="row">${field("Nama pembeli", input("name", f["Nama Pembeli"]))}${field("Alamat", input("address", f["Alamat Pembeli"]))}${field("Email", input("email", f["Email Pembeli"]))}</div></div>
       <div class="card">${table([["Barang / jasa"],["Jenis"],["Kode"],["Satuan Coretax"],["Qty","r"],["Harga","r"],["Diskon","r"],["DPP","r"],["DPP lain","r"],["PPN","r"]],
-        lines.map((d, i) => [esc(d["Nama Barang Jasa"] || "(tanpa nama)"),
+        lines.map((d, i) => [esc(d["Nama Barang Jasa"] || "(tanpa nama)") + (d["Satuan Zahir"] ? `<div class="muted">Satuan Zahir: ${esc(d["Satuan Zahir"])}</div>` : ""),
           `<select data-line="${i}" data-k="opt" aria-label="Jenis">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`,
           `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}" aria-label="Kode" style="width:90px">`,
           `<select data-line="${i}" data-k="unit" aria-label="Satuan">${options(UNITS.map(([c, n]) => [c, `${c} ${n}`]), d["Nama Satuan Ukur"])}</select>`,
@@ -190,10 +190,28 @@ const VIEWS = {
       <div class="row">${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
         ${field("Kode transaksi dengan DPP nilai lain 11/12 (pisahkan koma)", input("dpp_lain", s.dpp_lain_codes.join(", ")))}</div>
       <div><button class="btn">Simpan</button></div></form>
-      <div class="card"><h1>Mapping barang/jasa tersimpan</h1>${table([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
-        Object.entries(S.itemEdits).map(([k, v]) => [esc(k), v.opt === "B" ? "Jasa" : "Barang", esc(v.code), esc(v.unit), `<button class="link" data-forget="${esc(k)}">Hapus</button>`]))}</div></div>`;
+      <form class="card stack" id="units"><h1>Mapping satuan</h1>
+        <div class="muted">Satuan di Zahir → kode satuan Coretax. Berlaku untuk semua faktur.</div>
+        ${table([["Satuan di Zahir"],["Kode satuan Coretax"]], unitNames().map(([key, name]) => [esc(name),
+          `<select data-unit="${esc(key)}" aria-label="Kode Coretax untuk ${esc(name)}">${options([["", "Otomatis" + autoUnit(key)], ...UNITS.map(([c, n]) => [c, `${c} ${n}`])], s.unit_map[key] || "")}</select>`]))}
+        ${unitNames().length ? `<div><button class="btn">Simpan mapping satuan</button></div>`
+          : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Data dulu, lalu kembali ke sini."}</div>`}</form>
+      <div class="card"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${table([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
+        Object.entries(S.itemEdits).map(([k, v]) => [esc(k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="link" data-forget="${esc(k)}">Hapus</button>`]))}</div></div>`;
   }]
 };
+
+function unitNames() {
+  const m = new Map(Object.keys(S.settings.unit_map).map(k => [k, k]));
+  for (const d of S.data ? S.data.detail : []) { const n = String(d["Satuan Zahir"] || "").trim(); if (n) m.set(n.toLowerCase(), n); }
+  return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+}
+// kode yang dipakai bila tidak diatur manual (hasil hitungan server pada data yang sedang tampil)
+function autoUnit(key) {
+  if (S.settings.unit_map[key] || !S.data) return "";
+  const d = S.data.detail.find(x => String(x["Satuan Zahir"] || "").trim().toLowerCase() === key && !(S.itemEdits[lineKey(x)] || {}).unit);
+  return d ? ` (${d["Nama Satuan Ukur"]}${d["Nama Satuan Ukur"] === "UM.0033" ? " Lainnya" : ""})` : "";
+}
 
 function go(view) {
   S.view = view;
@@ -276,7 +294,7 @@ $("manualForm").addEventListener("submit", e => { e.preventDefault(); run(null, 
 
 document.addEventListener("submit", e => {
   const id = e.target.id;
-  if (!["filter","invoice","settings"].includes(id)) return;
+  if (!["filter","invoice","settings","units"].includes(id)) return;
   e.preventDefault();
   const btn = e.submitter;
   if (id === "filter") run(btn, async () => { S.d1 = $("d1").value; S.d2 = $("d2").value; await load(false); go("data"); });
@@ -295,11 +313,19 @@ document.addEventListener("submit", e => {
       const line = lines[c.dataset.line];
       if (c.value.trim() === String(line[orig[c.dataset.k]] ?? "")) return;
       const key = lineKey(line);
-      S.itemEdits[key] ||= {opt:line["Barang/Jasa"], code:line["Kode Barang Jasa"], unit:line["Nama Satuan Ukur"]};
+      S.itemEdits[key] ||= {};
       S.itemEdits[key][c.dataset.k] = c.value.trim();
     });
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
     await load(true); go("review"); toast("Tersimpan.");
+  });
+  if (id === "units") run(btn, async () => {
+    const map = {...S.settings.unit_map};
+    e.target.querySelectorAll("[data-unit]").forEach(c => { if (c.value) map[c.dataset.unit] = c.value; else delete map[c.dataset.unit]; });
+    S.settings = {...S.settings, unit_map:map};
+    store.set(S.slug + "_settings", S.settings);
+    if (S.data) await load(true);
+    go("defaults"); toast("Mapping satuan tersimpan.");
   });
   if (id === "settings") run(btn, async () => {
     const v = k => $(k).value.trim();

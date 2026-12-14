@@ -174,3 +174,27 @@ def test_zsql_pindah_bentuk_kiriman_bila_415(monkeypatch, accepted):
     monkeypatch.setattr(core.requests, "post", post)
     assert core.run("SELECT 1 AS ok", {"token": "t", "slug": "s", "url": "https://x/api/v2/zsql"}) == [{"ok": 1}]
     assert tried[-1] == accepted
+
+
+def test_mapping_satuan(client):
+    lines = {d["Nama Barang Jasa"]: d["Nama Satuan Ukur"] for d in preview(client)["detail"]}
+    assert lines == {"Kertas A4": "UM.0033", "Toner printer": "UM.0021", "Map arsip": "UM.0021",
+                     "Jasa pemasangan": "UM.0030", "Kursi kantor": "UM.0018"}
+    p = preview(client, settings={**SETTINGS, "unit_map": {"rim": "UM.0019", "pcs": "UM.0018"}},
+                item_edits={"map arsip": {"unit": "UM.0020"}})
+    lines = {d["Nama Barang Jasa"]: d["Nama Satuan Ukur"] for d in p["detail"]}
+    assert (lines["Kertas A4"], lines["Toner printer"], lines["Map arsip"]) == ("UM.0019", "UM.0018", "UM.0020")
+
+
+@pytest.mark.parametrize("has_unit_table", [True, False])
+def test_query_satuan_punya_cadangan(monkeypatch, has_unit_table):
+    seen = []
+
+    def run(q, f):
+        seen.append(q)
+        if "LEFT JOIN unit u" in q and not has_unit_table: raise RuntimeError('relation "unit" does not exist')
+        return [{"Baris": 1, "Satuan Zahir": "pcs" if has_unit_table else ""}]
+
+    monkeypatch.setattr(core, "run", run)
+    det = core.fetch_detail(core.Q_DETAIL, {})
+    assert det[0]["Satuan Zahir"] == ("pcs" if has_unit_table else "") and "{UNIT" not in "".join(seen)

@@ -11,6 +11,21 @@ INVOICE_FIELDS = {"trx": "Kode Transaksi", "ket": "Keterangan Tambahan", "cap": 
 ITEM_FIELDS = {"opt": "Barang/Jasa", "code": "Kode Barang Jasa", "unit": "Nama Satuan Ukur"}
 
 
+# Nama satuan yang lazim di Zahir -> kode Coretax. Mapping dari user selalu didahulukan.
+AUTO_UNITS = {code: names.split() for code, names in {
+    "UM.0001": "ton", "UM.0003": "kg kilogram kilo", "UM.0004": "gr gram", "UM.0007": "liter ltr l",
+    "UM.0013": "meter mtr m", "UM.0015": "cm", "UM.0017": "lusin dzn", "UM.0018": "unit", "UM.0019": "set",
+    "UM.0020": "lembar lbr", "UM.0021": "pcs pc piece buah bh", "UM.0022": "box boks", "UM.0023": "tahun",
+    "UM.0024": "bulan bln", "UM.0026": "hari", "UM.0027": "jam", "UM.0030": "kegiatan", "UM.0036": "drum", "UM.0037": "karton ctn",
+}.items()}
+AUTO_UNITS = {name: code for code, names in AUTO_UNITS.items() for name in names}
+
+
+def unit_code(name, mapping):
+    key = item_key(name)
+    return mapping.get(key) or AUTO_UNITS.get(key.rstrip("."))
+
+
 def D(x):
     try: return Decimal(str(x if x not in (None, "") else 0))
     except ArithmeticError: return Decimal(0)
@@ -43,6 +58,7 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None):
     rate = D(s.get("vat_rate") or 12)
     other_codes = set(s.get("dpp_lain_codes") if s.get("dpp_lain_codes") is not None else ["04"])
     seller = digits(s.get("npwp"))
+    units = {item_key(k): v for k, v in (s.get("unit_map") or {}).items() if v}
 
     fak = [dict(r) for r in fak]
     lines = defaultdict(list)
@@ -60,6 +76,8 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None):
 
         raw_discount = False
         for d in lines[r["BARIS"]]:
+            code = unit_code(d.get("Satuan Zahir"), units)
+            if code: d["Nama Satuan Ukur"] = code
             for k, col in ITEM_FIELDS.items():
                 v = (item_edits.get(item_key(d.get("Nama Barang Jasa"))) or {}).get(k)
                 if v: d[col] = str(v).strip()

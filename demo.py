@@ -21,7 +21,8 @@ def fetch(f):
                     "ID TKU Penjual": "", "NPWP/NIK Pembeli": npwp, "Jenis ID Pembeli": "TIN" if ok else "Other ID",
                     "Negara Pembeli": "IDN", "Nomor Dokumen": "", "Nama Pembeli": name, "Alamat Pembeli": f"Jl. Contoh No. {i}, Jakarta",
                     "Email Pembeli": "", "ID TKU Pembeli": npwp + "000000"})
-        det.append({"Baris": i, "Barang/Jasa": opt, "Kode Barang Jasa": f.get("kode_a" if opt == "A" else "kode_b") or "000000",
+        unit = {"Kertas A4": "Rim", "Toner printer": "Pcs", "Map arsip": "Pcs", "Jasa pemasangan": "Kegiatan", "Kursi kantor": "Unit"}[item]
+        det.append({"Baris": i, "Satuan Zahir": unit, "Barang/Jasa": opt, "Kode Barang Jasa": f.get("kode_a" if opt == "A" else "kode_b") or "000000",
                     "Nama Barang Jasa": item, "Nama Satuan Ukur": "UM.0033", "Harga Satuan": price, "Jumlah Barang Jasa": qty,
                     "Total Diskon": disc, "Tarif PPnBM": 0, "PPnBM": 0})
     return fak, det

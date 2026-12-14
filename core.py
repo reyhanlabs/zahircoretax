@@ -281,7 +281,7 @@ Q_DETAIL = HEADER_CTE + """
 SELECT h.baris AS "Baris",
     CASE WHEN i.product_id IS NOT NULL THEN 'A' ELSE 'B' END AS "Barang/Jasa",
     '' AS "Kode Barang Jasa", inv.deskripsi AS "Nama Barang Jasa",
-    'UM.0033' AS "Nama Satuan Ukur", i.harga AS "Harga Satuan", i.jumlah AS "Jumlah Barang Jasa",
+    'UM.0033' AS "Nama Satuan Ukur", {UNIT_COL} AS "Satuan Zahir", i.harga AS "Harga Satuan", i.jumlah AS "Jumlah Barang Jasa",
     COALESCE(i.discount, 0) AS "Total Diskon",
     ROUND((i.jumlah * i.harga)::numeric, 2) AS "DPP",
     ROUND((i.jumlah * i.harga / 12 * 11)::numeric, 2) AS "DPP Nilai Lain",
@@ -290,7 +290,7 @@ SELECT h.baris AS "Baris",
     0 AS "Tarif PPnBM", 0 AS "PPnBM"
 FROM header h
 JOIN itemsale i ON i.transaction_id = h.id
-LEFT JOIN inventor inv ON inv.id = i.product_id
+LEFT JOIN inventor inv ON inv.id = i.product_id{UNIT_JOIN}
 ORDER BY h.baris, i.id;"""
 
 FAKTUR_COLS = ["BARIS", "Tanggal Faktur", "Jenis Faktur", "Kode Transaksi", "Keterangan Tambahan",
@@ -417,6 +417,21 @@ def normalize_buyer(r):
         r["ID TKU Pembeli"] = (raw if re.fullmatch(r"\d{16}", raw) else "0" * 16) + "000000"
 
 
+UNIT_SQL = ("u.kodeunit", "\nLEFT JOIN unit u ON u.id = i.unit_id")
+
+
+def fetch_detail(q, f):
+    """Ambil baris faktur beserta satuan Zahir; bila tabel/kolom satuan tidak ada, ulangi tanpa satuan."""
+    fill = lambda col, join: q.replace("{UNIT_COL}", col).replace("{UNIT_JOIN}", join)
+    try:
+        det = run(fill(*UNIT_SQL), f)
+        if det: return det
+    except Exception:
+        pass
+    try: return run(fill("''", ""), f)
+    except Exception as ex: raise RuntimeError(f"Query DetailFaktur gagal: {ex}") from ex
+
+
 def fetch(f):
     d1, d2 = f["d1"], f["d2"]
     for d in (d1, d2):
@@ -425,8 +440,7 @@ def fetch(f):
     cf = cust_filter(f)
     sub = lambda q: q.replace("{D1}", d1).replace("{D2}", d2).replace("{CUST}", cf)
     avail = detect_cols(f)                                     # kolom opsional yang ada di database ini
-    try: det = run(sub(Q_DETAIL), f)
-    except Exception as ex: raise RuntimeError(f"Query DetailFaktur gagal: {ex}") from ex
+    det = fetch_detail(sub(Q_DETAIL), f)
     fak, err, cols = [], None, set(avail)
     for _ in range(len(OPTIONAL_COLS) + 2):
         try:
