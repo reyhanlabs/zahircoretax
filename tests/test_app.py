@@ -237,3 +237,18 @@ def test_identitas_pembeli_berlaku_per_pelanggan():
     fak = [{**row, "BARIS": 1, "_id": "1"}, {**row, "BARIS": 2, "_id": "2"}]
     out, _ = rules.apply(fak, [], SETTINGS, customer_edits={"c1": {"npwp": "0012345678901000"}})
     assert [r["NPWP/NIK Pembeli"] for r in out] == ["0012345678901000"] * 2
+
+
+def test_isian_manual_dirapikan():
+    base = {"Kode Transaksi": "04", "BARIS": 1, "_id": "1", "Nama Pembeli": "PT A", "ID TKU Pembeli": ""}
+    out, _ = rules.apply([{**base, "Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "01.234.567.8-901.000"}], [], SETTINGS)
+    assert out[0]["NPWP/NIK Pembeli"] == "0012345678901000" and out[0]["ID TKU Pembeli"] == "0012345678901000000000"
+    out, _ = rules.apply([{**base, "Jenis ID Pembeli": "Passport", "NPWP/NIK Pembeli": "", "Nomor Dokumen": "X123"}], [], SETTINGS)
+    assert out[0]["NPWP/NIK Pembeli"] == "0" * 16 and len(out[0]["ID TKU Pembeli"]) == 22
+
+
+def test_pembeli_nik_di_file_impor():
+    r = rules.coretax_buyer({"Jenis ID Pembeli": "National ID", "NPWP/NIK Pembeli": "3171010101010001", "Nomor Dokumen": "", "ID TKU Pembeli": "3171010101010001000000"})
+    assert (r["NPWP/NIK Pembeli"], r["Nomor Dokumen"], r["ID TKU Pembeli"]) == ("0" * 16, "3171010101010001", "000000")
+    tin = {"Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "0012345678901000"}
+    assert rules.coretax_buyer(tin) == tin

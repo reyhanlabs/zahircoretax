@@ -50,6 +50,29 @@ def item_key(name):
     return str(name or "").strip().lower()
 
 
+def tidy_buyer(r):
+    """Buang titik/strip dari nomor; dokumen selain NPWP/NIK memakai 16 angka nol."""
+    kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
+    if kind in ("TIN", "National ID"):
+        if len(number) in (15, 16): r["NPWP/NIK Pembeli"] = number.zfill(16)
+    elif kind and not number:
+        r["NPWP/NIK Pembeli"] = "0" * 16
+    tku = digits(r.get("ID TKU Pembeli"))
+    number = digits(r.get("NPWP/NIK Pembeli"))
+    if len(tku) == 22: r["ID TKU Pembeli"] = tku
+    elif not tku and len(number) == 16: r["ID TKU Pembeli"] = number + "000000"
+
+
+def coretax_buyer(r):
+    """Bentuk identitas pembeli di file impor: bila bukan TIN, kolom NPWP berisi nol dan nomornya pindah ke nomor dokumen."""
+    r = dict(r)
+    kind = r.get("Jenis ID Pembeli")
+    if kind == "TIN": return r
+    if kind == "National ID": r["Nomor Dokumen"] = digits(r.get("NPWP/NIK Pembeli")) or r.get("Nomor Dokumen")
+    r["NPWP/NIK Pembeli"], r["ID TKU Pembeli"] = "0" * 16, "000000"
+    return r
+
+
 def apply(fak, det, settings=None, invoice_edits=None, item_edits=None, customer_edits=None):
     """Kembalikan (faktur, detail) baru; setiap faktur diberi 'id', 'issues' dan total."""
     s = settings or {}
@@ -72,6 +95,7 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None, customer
         e = {**((customer_edits or {}).get(r["cust"]) or {}), **(invoice_edits.get(r["id"]) or {})}
         for k, col in INVOICE_FIELDS.items():
             if k in e: r[col] = str(e[k]).strip()
+        tidy_buyer(r)
         if r["Kode Transaksi"] not in ("07", "08"):
             r["Keterangan Tambahan"] = r["Cap Fasilitas"] = ""
         r["ID TKU Penjual"] = digits(s.get("tku")) or (seller + "000000" if seller else "")

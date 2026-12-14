@@ -13,7 +13,7 @@ const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"00000
 
 const S = {cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
   settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], data:null, sel:new Set(), current:"", report:"rekap",
-  d1:"", d2:"", show:"pending", xml:null};
+  d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
 /* ---------- umum ---------- */
 let toastTimer;
@@ -32,9 +32,18 @@ async function api(path, body, raw) {
   return raw ? r : r.json();
 }
 async function run(el, fn) {
+  const label = el && el.tagName === "BUTTON" ? el.innerHTML : null;
   if (el) el.disabled = true;
+  if (label !== null) el.textContent = "Memproses…";
   try { await fn(); } catch (e) { toast(e.message, true); }
   if (el) el.disabled = false;
+  if (label !== null) el.innerHTML = label;
+}
+const dmy = iso => String(iso || "").split("-").reverse().join("/");
+// isian yang belum disimpan tidak boleh hilang diam-diam
+function leave() {
+  if (S.dirty && !confirm("Ada perubahan yang belum disimpan. Tinggalkan tanpa menyimpan?")) return false;
+  S.dirty = false; return true;
 }
 const payload = extra => ({server:S.server, slug:S.slug, d1:S.d1, d2:S.d2, settings:S.settings,
   invoice_edits:S.invoiceEdits, customer_edits:S.custEdits, item_edits:S.itemEdits, ...extra});
@@ -48,9 +57,10 @@ const refList = (map, trx) => [["", "Pilih (khusus 07/08)"], ...(map[trx] || [])
 const lineKey = d => String(d["Nama Barang Jasa"] || "").trim().toLowerCase();
 const linesOf = f => S.data.detail.filter(d => d.Baris === f.BARIS);
 const exported = id => S.history.some(h => h.rows.some(r => r.id === id));
+const labelOf = h => h.startsWith("<") ? "" : h;                 // judul kolom, dipakai di layar HP
 const table = (heads, rows, foot) => `<table><thead><tr>${heads.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${
-  rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][1] || ""}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" class="muted">Belum ada data.</td></tr>`
-  }</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<td class="${heads[i][1] || ""}">${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
+  rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" class="muted">Belum ada data.</td></tr>`
+  }</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${c === "" ? "" : esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
 
 /* ---------- sesi: bertahan saat halaman di-refresh, hilang saat tab ditutup ---------- */
 const SESSION = "zec_session";
@@ -94,7 +104,7 @@ function renderCompanies() {
 async function openCompany(slug) {
   await api("/api/connect", {server:S.server, slug});
   const c = S.companies.find(x => x.slug === slug);
-  Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", xml:null, sel:new Set(),
+  Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", xml:null, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
     custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   $("coName").textContent = S.company; screen("app");
@@ -103,6 +113,7 @@ async function openCompany(slug) {
 }
 function logout() {
   forget();
+  S.dirty = false;
   Object.assign(S, {token:"", slug:"", data:null, companies:[], sel:new Set()});
   $("view").innerHTML = ""; screen("login");
 }
@@ -140,34 +151,40 @@ const VIEWS = {
     const rows = S.data ? S.data.faktur.filter(f => S.show === "all" || (S.show === "done") === exported(f.id)) : [];
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
     const ready = chosen().filter(f => !f.issues.length).length;
+    const n = chosen().length;
     return `<div class="stack"><form class="card row" id="filter">
-      ${field("Dari tanggal", input("d1", S.d1, 'type="date" required'))}
-      ${field("Sampai tanggal", input("d2", S.d2, 'type="date" required'))}
+      ${field("Dari tanggal", input("d1", S.f1 || S.d1, 'type="date" required'))}
+      ${field("Sampai tanggal", input("d2", S.f2 || S.d2, 'type="date" required'))}
       ${field("Status export", select("show", [["pending","Belum diexport"],["done","Sudah diexport"],["all","Semua"]], S.show))}
       <button class="btn b">Tampilkan</button></form>
-      <div class="card"><div class="between"><h1>Faktur Penjualan <span class="muted">${S.data ? rows.length : ""}</span></h1>
-        <button class="btn" data-view="review" ${chosen().length ? "" : "disabled"}>Cek ${chosen().length} faktur terpilih</button></div>
-      ${S.data ? table([[`<input type="checkbox" id="all" aria-label="Pilih semua" ${rows.length && rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"]],
+      <div class="card"><div class="between"><div><h1>Faktur Penjualan</h1>
+          ${S.data ? `<div class="muted">Periode ${dmy(S.d1)} s/d ${dmy(S.d2)} · ${rows.length} faktur</div>` : ""}</div>
+        ${S.data ? `<div class="row"><button class="btn o" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
+          <button class="btn" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
+      ${!S.data ? `<p class="muted">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted">Tidak ada faktur untuk periode dan status export ini.</p>`
+        : table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"]],
         rows.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
-          `<button class="link" data-edit="${esc(f.id)}">${esc(f.Referensi)}</button><div class="muted nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</div>`,
-          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f)])) + `<p class="muted">${ready} siap diexport, ${chosen().length - ready} perlu dilengkapi.</p>`
-        : `<p class="muted">Pilih periode lalu klik Tampilkan.</p>`}</div></div>`;
+          `<div><button class="link" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button><div class="muted nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</div></div>`,
+          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f)])) + `<p class="muted">Terpilih ${n} faktur: ${ready} siap diexport, ${n - ready} perlu dilengkapi.</p>`}</div></div>`;
   }],
 
   review: ["Cek & Lengkapi", () => {
     const list = chosen();
-    if (!list.length) return `<div class="card">Pilih faktur di menu Pilih Transaksi dulu.</div>`;
+    if (!list.length) return empty();
     const f = list.find(x => x.id === S.current) || list.find(x => x.issues.length) || list[0];
     S.current = f.id;
     const lines = linesOf(f), trx = f["Kode Transaksi"];
-    return `<div class="stack"><div class="card row">${field("Faktur", select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}</div>
-      ${f.issues.length ? `<div class="note">${f.issues.map(esc).join("<br>")}</div>` : ""}
+    const at = list.indexOf(f);
+    return `<div class="stack"><div class="card row">${field(`Faktur ${at + 1} dari ${list.length}`, select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}
+        <button type="button" class="btn o" data-go="${esc(list[at - 1]?.id || "")}" ${at ? "" : "disabled"}>‹ Sebelumnya</button>
+        <button type="button" class="btn o" data-go="${esc(list[at + 1]?.id || "")}" ${at < list.length - 1 ? "" : "disabled"}>Berikutnya ›</button></div>
+      ${f.issues.length ? `<div class="note"><b>Perlu dilengkapi:</b><br>${f.issues.map(esc).join("<br>")}</div>` : `<div class="note good">Faktur ini sudah lengkap.</div>`}
       <form id="invoice" class="stack">
       <div class="card stack"><h2>Transaksi</h2>
         <div class="grid">${field("Kode transaksi", select("trx", trxList(), trx))}
           ${field("Keterangan tambahan", select("ket", refList(S.cfg.ket, trx), f["Keterangan Tambahan"]))}
           ${field("Cap fasilitas", select("cap", refList(S.cfg.cap, trx), f["Cap Fasilitas"]))}</div></div>
-      <div class="card stack"><h2>Pembeli</h2>
+      <div class="card stack"><div><h2>Pembeli</h2><div class="muted">Berlaku untuk semua faktur pelanggan ini.</div></div>
         <div class="grid">${field("Nama pembeli", input("name", f["Nama Pembeli"]))}${field("Email", input("email", f["Email Pembeli"]))}</div>
         ${field("Alamat", input("address", f["Alamat Pembeli"]))}
         <div class="grid">${field("Jenis identitas", select("idtype", [["TIN","TIN (NPWP)"],["National ID","NIK"],["Passport","Paspor"],["Other ID","Lainnya"]], f["Jenis ID Pembeli"]))}
@@ -183,30 +200,36 @@ const VIEWS = {
             .map(([n, v]) => `<div><dt>${n}</dt><dd>${money(v)}</dd></div>`).join("")}</dl></div>`).join("")}
         <dl class="nums total">${[["Total DPP", f.dpp], ["Total DPP nilai lain", f.other], ["Total PPN", f.ppn]].map(([n, v]) => `<div><dt>${n}</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
         <p class="muted">Jenis, kode, dan satuan diingat per nama barang/jasa untuk faktur berikutnya.</p></div>
-      <div class="row"><button class="btn">Simpan</button><button type="button" class="btn o" id="reset">Kembalikan ke default</button>
-        <button type="button" class="btn b" data-view="export">Lanjut ke Generate XML</button></div></form></div>`;
+      <div class="actions"><button type="button" class="btn d" id="reset">Hapus koreksi</button><span class="grow"></span>
+        <button class="btn">Simpan</button><button class="btn b" id="next">Simpan &amp; ke Generate XML ›</button></div></form></div>`;
   }],
 
   export: ["Generate XML", () => {
-    const list = chosen(), ready = list.filter(f => !f.issues.length), bad = list.length - ready.length;
-    if (!list.length) return `<div class="card">Pilih faktur di menu Pilih Transaksi dulu.</div>`;
+    const list = chosen(), ready = list.filter(f => !f.issues.length), bad = list.filter(f => f.issues.length);
+    if (!list.length) return empty();
+    const off = ready.length ? "" : "disabled";
     const xml = S.xml ? (S.xml.length > 30000 ? S.xml.slice(0, 30000) + "\n… (preview dipotong, file unduhan tetap lengkap)" : S.xml) : "";
-    return `<div class="stack"><div class="card"><div class="between"><h1>Ringkasan</h1></div>
-      ${table([["Faktur siap"],["DPP (Rp)","r"],["DPP nilai lain (Rp)","r"],["PPN (Rp)","r"]], [[ready.length, money(sum(ready,"dpp")), money(sum(ready,"other")), money(sum(ready,"ppn"))]])}
-      ${bad ? `<p class="note">${bad} faktur belum lengkap dan tidak ikut diexport. <button class="link" data-view="review">Lengkapi sekarang</button></p>` : ""}
-      <div class="row"><button class="btn b" id="makeXml" ${ready.length ? "" : "disabled"}>Preview XML</button>
-        <button class="btn o" id="xlsx" ${ready.length ? "" : "disabled"}>Unduh Excel template</button></div></div>
-      ${S.xml ? `<div class="card"><div class="between"><h1>Preview XML</h1><button class="btn" id="download">Unduh file XML</button></div><pre>${esc(xml)}</pre>
-        <p class="muted">Impor di Coretax: e-Faktur → Pajak Keluaran → Impor Data.</p></div>` : ""}</div>`;
+    const head = [["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"]];
+    const cells = f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn)];
+    return `<div class="stack"><div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
+      <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
+      <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
+        <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
+      <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
+      ${S.xml ? `<div class="card stack"><h2>Preview XML</h2><pre>${esc(xml)}</pre></div>` : ""}
+      ${bad.length ? `<div class="card stack"><div class="note">${bad.length} faktur belum lengkap dan <b>tidak ikut</b> diexport.</div>
+        ${table([["Faktur"],["Pelanggan"],["Status"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f)]))}</div>` : ""}
+      ${ready.length ? `<div class="card stack"><h2>Faktur yang diexport</h2>${table(head, ready.map(cells))}</div>` : ""}</div>`;
   }],
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
+    const has = S.report === "history" ? S.history.length > 0 : all.length > 0;
     const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
-      <button class="btn o" id="csv">Unduh CSV</button><button class="btn" onclick="window.print()">Cetak / PDF</button></div>`;
+      <button class="btn o" id="csv" ${has ? "" : "disabled"}>Unduh CSV</button><button class="btn" id="print" ${has ? "" : "disabled"}>Cetak / PDF</button></div>`;
     let body;
     if (S.report === "history") body = table([["Waktu"],["Periode"],["Format"],["Faktur","r"],["PPN (Rp)","r"]],
-      S.history.map(h => [esc(new Date(h.at).toLocaleString("id-ID")), esc(h.period), esc(h.fmt.toUpperCase()), h.rows.length, money(sum(h.rows,"ppn"))]));
+      S.history.map(h => [esc(new Date(h.at).toLocaleString("id-ID")), esc(h.period.split(" s/d ").map(dmy).join(" s/d ")), esc(h.fmt.toUpperCase()), h.rows.length, money(sum(h.rows,"ppn"))]));
     else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu.</p>`;
     else if (S.report === "item") {
       const m = new Map();
@@ -223,7 +246,7 @@ const VIEWS = {
     } else body = table([["No. faktur"],["Pelanggan"],["Kode"],["DPP (Rp)","r"],["DPP nilai lain","r"],["PPN (Rp)","r"]],
       all.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), esc(f["Kode Transaksi"]), money(f.dpp), money(f.other), money(f.ppn)]),
       ["Total","","", money(sum(all,"dpp")), money(sum(all,"other")), money(sum(all,"ppn"))]);
-    return `<div class="stack">${pickers}<div class="card" id="reportBody"><div class="between"><h1>${esc(S.company)} <span class="muted">${esc(S.d1)} s/d ${esc(S.d2)}</span></h1></div>${body}</div></div>`;
+    return `<div class="stack">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div>${body}</div></div>`;
   }],
 
   defaults: ["Default & Mapping", () => {
@@ -234,17 +257,21 @@ const VIEWS = {
         ${field("Kode jasa default", input("kode_b", s.kode_b))}${field("Tarif PPN (%)", input("vat_rate", s.vat_rate, 'type="number" min="0" max="100" step="0.01"'))}</div>
       <div class="row">${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
         ${field("Kode transaksi dengan DPP nilai lain 11/12 (pisahkan koma)", input("dpp_lain", s.dpp_lain_codes.join(", ")))}</div>
-      <div><button class="btn">Simpan</button></div></form>
+      </form>
       <form class="card stack" id="units"><h1>Mapping satuan</h1>
         <div class="muted">Satuan di Zahir → kode satuan Coretax. Berlaku untuk semua faktur.</div>
         ${table([["Satuan di Zahir"],["Kode satuan Coretax"]], unitNames().map(([key, name]) => [esc(name),
           `<select data-unit="${esc(key)}" aria-label="Kode Coretax untuk ${esc(name)}">${options([["", "Otomatis" + autoUnit(key)], ...UNITS.map(([c, n]) => [c, `${c} ${n}`])], s.unit_map[key] || "")}</select>`]))}
-        ${unitNames().length ? `<div><button class="btn">Simpan mapping satuan</button></div>`
+        ${unitNames().length ? ""
           : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Transaksi dulu, lalu kembali ke sini."}</div>`}</form>
       <div class="card"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${table([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
-        Object.entries(S.itemEdits).map(([k, v]) => [esc(k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="link" data-forget="${esc(k)}">Hapus</button>`]))}</div></div>`;
+        Object.entries(S.itemEdits).map(([k, v]) => [esc(k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>
+      <div class="actions"><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
   }]
 };
+
+const empty = () => `<div class="card stack"><div>${S.data ? "Belum ada faktur yang dipilih." : "Belum ada data. Tampilkan transaksi dulu."}</div>
+  <div><button class="btn b" data-view="data">Ke Pilih Transaksi</button></div></div>`;
 
 function unitNames() {
   const m = new Map(Object.keys(S.settings.unit_map).map(k => [k, k]));
@@ -259,7 +286,7 @@ function autoUnit(key) {
 }
 
 function go(view) {
-  S.view = view;
+  S.view = view; S.dirty = false;
   $("title").textContent = VIEWS[view][0];
   $("view").innerHTML = VIEWS[view][1]();
   for (const b of $("nav").children) b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
@@ -268,13 +295,17 @@ function go(view) {
 
 /* ---------- aksi ---------- */
 async function download(fmt) {
-  const ready = chosen().filter(f => !f.issues.length);
+  const ready = chosen().filter(f => !f.issues.length), ids = ready.map(f => f.id);
   let blob;
-  if (fmt === "xml") blob = new Blob([S.xml], {type:"application/xml"});
-  else blob = await (await api("/api/export/xlsx", payload({ids:ready.map(f => f.id)}), true)).blob();
+  if (fmt === "xml") {
+    S.xml ||= await (await api("/api/export/xml", payload({ids}), true)).text();
+    blob = new Blob([S.xml], {type:"application/xml"});
+  } else blob = await (await api("/api/export/xlsx", payload({ids}), true)).blob();
   save(blob, `Faktur_Keluaran_${S.d1}_${S.d2}.${fmt}`);
   S.history.unshift({at:Date.now(), fmt, period:`${S.d1} s/d ${S.d2}`, rows:ready.map(f => ({id:f.id, ref:f.Referensi, ppn:f.ppn}))});
   S.history = S.history.slice(0, 50); store.set(S.slug + "_history", S.history);
+  go("export");
+  toast(`${ready.length} faktur diunduh (${fmt === "xml" ? "XML" : "Excel"}).`);
 }
 function save(blob, name) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
@@ -282,35 +313,43 @@ function save(blob, name) {
 }
 
 // buka tempat yang perlu dilengkapi, lalu kursor langsung di isian pertama yang bermasalah
-const FIELD_OF = [[/^NPWP\/NIK/, "npwp"], [/ID TKU pembeli/, "tku"], [/Nama pembeli/, "name"], [/Alamat/, "address"], [/07\/08/, "ket"], [/Kode transaksi/, "trx"]];
+const FIELD_OF = [[/^NPWP\/NIK/, "#npwp"], [/ID TKU pembeli/, "#tku"], [/Nama pembeli/, "#name"], [/Alamat/, "#address"], [/07\/08/, "#ket"], [/Kode transaksi/, "#trx"],
+  [/satuan/i, "[data-k=unit]"], [/kode barang/i, "[data-k=code]"]];
 function fix(id) {
   const f = S.data.faktur.find(x => x.id === id);
   const first = f.issues[0];
   if (/penjual|diskon/i.test(first)) {
-    go("defaults"); return $(/diskon/i.test(first) ? "discount_mode" : /TKU/.test(first) ? "tku" : "npwp").focus();
+    S.back = "data"; go("defaults"); return $(/diskon/i.test(first) ? "discount_mode" : /TKU/.test(first) ? "tku" : "npwp").focus();
   }
   S.sel.add(id); S.current = id; S.back = "data"; go("review");
   const hit = FIELD_OF.find(([re]) => re.test(first));
-  const el = hit ? document.querySelector("#invoice #" + hit[1]) : document.querySelector("#invoice [data-line]");
-  if (el) el.focus();
+  const el = hit && document.querySelector("#invoice " + hit[1]);
+  if (el) { el.focus(); el.scrollIntoView({block:"center"}); }
 }
 
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
-  if (d.act === "logout") return logout();
-  if (d.act === "switch") { screen("companies"); return remember(); }
+  if (d.act === "logout") return leave() && logout();
+  if (d.act === "switch") { if (leave()) { screen("companies"); remember(); } return; }
   if (d.open) return run(b, () => openCompany(d.open));
   if (d.fix) return fix(d.fix);
-  if (d.view) { S.back = ""; return go(d.view); }
+  if (d.view) { if (leave()) { S.back = ""; go(d.view); window.scrollTo(0, 0); } return; }
+  if (d.go) { if (leave()) { S.current = d.go; go("review"); window.scrollTo(0, 0); } return; }
   if (d.edit) { S.back = ""; S.sel.add(d.edit); S.current = d.edit; return go("review"); }
-  if (d.forget !== undefined) { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); S.data = null; S.sel.clear(); return go("defaults"); }
-  if (b.id === "reset") return run(b, async () => {
+  if (d.forget !== undefined) {
+    if (!confirm(`Hapus koreksi untuk "${d.forget}"? Jenis, kode, dan satuan kembali ke default.`)) return;
+    return run(b, async () => { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); if (S.data) await load(true); go("defaults"); });
+  }
+  if (b.id === "print") return window.print();
+  if (b.id === "reset") {
+    if (!confirm("Hapus semua koreksi faktur ini? Data pembeli (untuk semua faktur pelanggan ini) serta jenis, kode, dan satuan barangnya kembali ke data Zahir.")) return;
+    return run(b, async () => {
     const f = S.data.faktur.find(x => x.id === S.current);
     delete S.invoiceEdits[f.id]; delete S.custEdits[f.cust]; store.set(S.slug + "_customers", S.custEdits); for (const l of linesOf(f)) delete S.itemEdits[lineKey(l)];
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
-    await load(true); go("review");
-  });
+    await load(true); go("review"); toast("Koreksi dihapus.");
+  }); }
   if (b.id === "makeXml") return run(b, async () => {
     const ids = chosen().filter(f => !f.issues.length).map(f => f.id);
     S.xml = await (await api("/api/export/xml", payload({ids}), true)).text(); go("export");
@@ -328,8 +367,10 @@ document.addEventListener("change", e => {
   const t = e.target;
   if (t.dataset.sel) { t.checked ? S.sel.add(t.dataset.sel) : S.sel.delete(t.dataset.sel); S.xml = null; return go("data"); }
   if (t.id === "all") { document.querySelectorAll("[data-sel]").forEach(c => t.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); S.xml = null; return go("data"); }
+  if (t.id === "d1") { S.f1 = t.value; return; }
+  if (t.id === "d2") { S.f2 = t.value; return; }
   if (t.id === "show") { S.show = t.value; return go("data"); }
-  if (t.id === "pick") { S.current = t.value; return go("review"); }
+  if (t.id === "pick") { if (!leave()) { t.value = S.current; return; } S.current = t.value; return go("review"); }
   if (t.id === "report") { S.report = t.value; return go("report"); }
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya
   if (t.id === "npwp" && t.closest("#invoice")) {
@@ -348,6 +389,8 @@ document.addEventListener("change", e => {
 });
 
 $("coQ").addEventListener("input", renderCompanies);
+document.addEventListener("input", e => { if (e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
+window.addEventListener("beforeunload", e => { if (S.dirty) e.preventDefault(); });
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
   const r = await api("/api/login", {server:$("server").value, slug:$("loginSlug").value, email:$("email").value, password:$("password").value});
   store.set("server", $("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); await enter(r);
@@ -360,7 +403,11 @@ document.addEventListener("submit", e => {
   if (!["filter","invoice","settings","units"].includes(id)) return;
   e.preventDefault();
   const btn = e.submitter;
-  if (id === "filter") run(btn, async () => { S.d1 = $("d1").value; S.d2 = $("d2").value; await load(false, true); go("data"); toast(`Data ditarik dalam ${money(S.data.seconds)} detik.`); });
+  if (id === "filter") run(btn, async () => {
+    const old = [S.d1, S.d2]; S.d1 = $("d1").value; S.d2 = $("d2").value;
+    try { await load(false, true); } catch (err) { [S.d1, S.d2] = old; throw err; }     // data lama tetap cocok dengan periodenya
+    S.f1 = S.f2 = ""; go("data"); toast(`Data ditarik dalam ${money(S.data.seconds)} detik.`);
+  });
   if (id === "invoice") run(btn, async () => {
     const f = S.data.faktur.find(x => x.id === S.current), lines = linesOf(f);
     // simpan hanya yang benar-benar diubah, supaya data ERP yang diperbarui tetap terbaca
@@ -384,12 +431,14 @@ document.addEventListener("submit", e => {
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
     store.set(S.slug + "_customers", S.custEdits);
     await load(true);
+    S.dirty = false;
     const left = S.data.faktur.find(x => x.id === f.id)?.issues || [];
-    if (S.back === "data" && !left.length) { S.back = ""; go("data"); toast("Tersimpan, faktur siap diexport."); }
+    if (btn?.id === "next") { S.back = ""; go("export"); window.scrollTo(0, 0); toast("Tersimpan."); }
+    else if (S.back === "data" && !left.length) { S.back = ""; go("data"); toast("Tersimpan, faktur siap diexport."); }
     else { go("review"); toast(left.length ? "Tersimpan. Masih ada yang perlu dilengkapi." : "Tersimpan."); }
   });
   // dua form di halaman ini disimpan sekaligus, tombol Simpan mana pun yang diklik (isian tidak hilang)
-  if (id === "settings" || id === "units") run(btn, async () => {
+  if (id === "settings" || id === "units") run(btn, async () => {   // satu tombol menyimpan dua form
     const v = k => $(k).value.trim();
     const map = {...S.settings.unit_map};
     document.querySelectorAll("#units [data-unit]").forEach(c => { if (c.value) map[c.dataset.unit] = c.value; else delete map[c.dataset.unit]; });
@@ -401,8 +450,8 @@ document.addEventListener("submit", e => {
     store.set(S.slug + "_settings", S.settings);
     if (S.data) await load(true);
     if (npwp.length !== 16) { go("defaults"); toast(`NPWP penjual ${npwp ? "baru " + npwp.length + " digit" : "belum diisi"}, harus 16 digit.`, true); return; }
-    go(id === "units" ? "defaults" : "data");
-    toast(lama ? `NPWP 15 digit dilengkapi menjadi ${npwp} (ditambah 0 di depan). Pastikan sesuai.` : "Tersimpan di browser ini.");
+    go(S.back === "data" || !S.data ? "data" : "defaults"); S.back = "";
+    toast(lama ? `NPWP 15 digit dilengkapi menjadi ${npwp} (ditambah 0 di depan). Pastikan sesuai.` : "Pengaturan tersimpan.");
   });
 });
 

@@ -7,11 +7,19 @@ a{color:var(--p);text-decoration:none}
 input,select,button{font:inherit;color:inherit}
 input,select{height:40px;border:1px solid #C9D1DD;border-radius:4px;padding:0 10px;background:#fff;width:100%}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--p)}
+label.f input,label.f select{font-size:14px;font-weight:400;color:var(--t)}
 label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--s);flex:1 1 180px;min-width:0}
 .btn{height:40px;padding:0 18px;border-radius:4px;border:1px solid var(--g);background:var(--g);color:#fff;font-weight:700;cursor:pointer;white-space:nowrap}
 .btn.b{background:var(--p);border-color:var(--p)}
 .btn.o{background:#fff;color:var(--p);border-color:var(--p)}
-.btn:disabled{opacity:.5;cursor:default}
+.btn.d{background:#fff;color:#B3261E;border-color:#B3261E}
+.btn.s{height:32px;padding:0 12px}
+.btn:disabled{background:#E9EDF2;border-color:#C9D1DD;color:#6B778C;cursor:default}
+.btn:not(:disabled):hover{filter:brightness(.93)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #F0A500;outline-offset:1px}
+.actions{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border-top:1px solid var(--l);box-shadow:0 -4px 14px rgba(0,0,0,.08);padding:12px 16px;border-radius:4px}
+.grow{flex:1}
+.note.good{background:#E3F6EC;color:#11643A}
 .link{border:0;background:none;padding:0;color:var(--p);font-weight:700;cursor:pointer;text-align:left}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .between{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
@@ -50,7 +58,7 @@ aside nav button[aria-current=page]{background:var(--side2)}
 .bar{background:#fff;height:56px;display:flex;align-items:center;padding:0 24px;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:16px}
 #view{padding:20px;max-width:1200px}
 pre{margin:0;background:#22324D;color:#E6EDF7;border-radius:4px;padding:16px;font-size:12px;line-height:1.45;overflow:auto;max-height:480px}
-#toast{position:fixed;right:20px;bottom:20px;max-width:min(460px,90vw);background:#22324D;color:#fff;border-radius:6px;padding:12px 18px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#toast{position:fixed;z-index:5;right:20px;bottom:84px;max-width:min(460px,90vw);background:#22324D;color:#fff;border-radius:6px;padding:12px 18px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #toast.err{background:#8E1F19}
 .note{background:#FFF6E0;border-radius:4px;padding:12px 16px;line-height:1.6}
 h2{margin:0;font-size:15px}
@@ -65,5 +73,21 @@ h2{margin:0;font-size:15px}
 .nums dd{margin:2px 0 0;font-weight:700;overflow-wrap:anywhere}
 .nums.total{background:var(--bg);border-radius:4px;padding:14px}
 .nums.total dd{font-size:17px}
-@media(max-width:760px){aside{width:100%;gap:8px}aside nav{flex-direction:row;flex-wrap:wrap}aside nav button{padding:8px 10px;font-size:13px}.who{margin-top:0;display:flex;flex-wrap:wrap;gap:12px}.hero{padding:28px}#view{padding:16px}}
+@media(max-width:760px){#app{display:block}#toast{left:16px;right:16px;max-width:none}aside{width:100%;gap:8px}aside nav{flex-direction:row;flex-wrap:wrap}aside nav button{padding:8px 10px;font-size:13px}.who{margin-top:0;display:flex;flex-wrap:wrap;gap:12px}.hero{padding:28px}#view{padding:16px}}
+@media(max-width:600px){
+.card{padding:16px}
+#view table,#view tbody,#view tfoot,#view tr,#view td,#view thead,#view th{display:block}
+#view thead th{display:none;border:0;padding:4px 0}
+#view thead th:has(#all){display:flex;align-items:center;gap:10px;text-transform:none;font-size:14px}
+#view thead th:has(#all)::after{content:"Pilih semua"}
+#view tr{border:1px solid var(--l);border-radius:4px;margin-bottom:10px;padding:8px 10px}
+#view thead tr{border:0;margin:0;padding:0 10px}
+#view td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0;text-align:right;overflow-wrap:anywhere}
+#view td:empty{display:none}
+#view td::before{content:attr(data-l);color:var(--s);font-size:12px;font-weight:700;text-align:left;flex:none}
+#view td>div{text-align:right}
+#view .status{align-items:flex-end;white-space:normal}
+#view td select{min-width:0;max-width:65%}
+.actions .btn{flex:1 1 auto;white-space:normal;height:auto;min-height:40px}.grow{display:none}
+}
 @media print{aside,.bar,.noprint,#toast{display:none!important}.card{box-shadow:none;padding:0}body{background:#fff}}

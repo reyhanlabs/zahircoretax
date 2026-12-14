@@ -323,6 +323,7 @@ def export(fmt):
     if fmt not in ("xlsx", "xml"): raise ApiError("Format tidak dikenal.", 404)
     b = body()
     fak, det = selected(b)
+    fak = [rules.coretax_buyer(r) for r in fak]
     npwp = rules.digits((b.get("settings") or {}).get("npwp"))
     buf = core.build_xlsx(fak, det, npwp) if fmt == "xlsx" else core.build_xml(fak, det, npwp)
     mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if fmt == "xlsx" else "application/xml"
