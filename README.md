@@ -31,12 +31,12 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 
 ## Wajib dicek sebelum dipakai untuk pelaporan
 
-- Belum pernah dicoba dengan akun Zahir asli.
 - XML belum dicoba diimpor ke Coretax.
-- **Diskon:** belum dipastikan apakah angka diskon di Zahir berupa persen, rupiah per baris, atau per satuan.
-  Cocokkan satu faktur berdiskon dengan Zahir, lalu pilih di Default & Mapping.
-  Selama belum dipilih, faktur berdiskon tidak bisa diexport.
-- Satuan diambil dari tabel `unit` Zahir (`itemsale.unit_id`) lalu dipetakan di Default & Mapping; yang tidak dikenali jadi `UM.0033`. Belum diuji ke database asli.
+- Cocokkan beberapa faktur dengan cetakan Zahir: biasa, berdiskon, dari surat jalan, satuan bertingkat, valas, dan tanpa pajak.
+- Query mengikuti struktur tabel Zahir Online (`g_jurnal.status`, `sales.nilaikurs`, `itemsale.parent_id/jumlahf1/hargaf1`,
+  `items_taxes`, `tax.persentase`) dan sudah diuji di PostgreSQL dengan tabel tiruan, belum dengan database asli.
+- Diskon dianggap persen (bisa diubah di Default & Mapping). Harga dianggap belum termasuk PPN (bisa diubah).
+- Belum dihitung: diskon atas total faktur, biaya lain, uang muka, retur.
 - Barang atau jasa ditentukan dari ada tidaknya `product_id`.
 
 ## Batasan versi ini

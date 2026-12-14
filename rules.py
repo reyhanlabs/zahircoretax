@@ -8,7 +8,7 @@ DISCOUNT_MODES = ("persen", "baris", "satuan")   # "" = belum dipilih
 INVOICE_FIELDS = {"trx": "Kode Transaksi", "ket": "Keterangan Tambahan", "cap": "Cap Fasilitas",
                   "npwp": "NPWP/NIK Pembeli", "idtype": "Jenis ID Pembeli", "docno": "Nomor Dokumen",
                   "tku": "ID TKU Pembeli", "name": "Nama Pembeli", "address": "Alamat Pembeli", "email": "Email Pembeli"}
-ITEM_FIELDS = {"opt": "Barang/Jasa", "code": "Kode Barang Jasa", "unit": "Nama Satuan Ukur"}
+ITEM_FIELDS = {"name": "Nama Barang Jasa", "opt": "Barang/Jasa", "code": "Kode Barang Jasa", "unit": "Nama Satuan Ukur"}
 
 
 # Nama satuan yang lazim di Zahir -> kode Coretax. Mapping dari user selalu didahulukan.
@@ -50,6 +50,18 @@ def item_key(name):
     return str(name or "").strip().lower()
 
 
+PPN_RATES = (11, 12)
+
+
+def zahir_tax(d):
+    """Pajak baris menurut Zahir: (keterangan, jenis). jenis: ppn, tanpa, lain, atau "" bila tidak diketahui."""
+    if "_pajak" not in d: return "", ""
+    rates = sorted({D(x) for x in str(d["_pajak"] or "").split(",") if x.strip()} - {D(0)})
+    label = " + ".join(f"{float(x):g}%" for x in rates) or "tanpa pajak"
+    if not rates: return label, "tanpa"
+    return label, "ppn" if any(x in PPN_RATES for x in rates) else "lain"
+
+
 def tidy_buyer(r):
     """Buang titik/strip dari nomor; dokumen selain NPWP/NIK memakai 16 angka nol."""
     kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
@@ -82,6 +94,8 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None, customer
     other_codes = set(s.get("dpp_lain_codes") if s.get("dpp_lain_codes") is not None else ["04"])
     seller = digits(s.get("npwp"))
     units = {item_key(k): v for k, v in (s.get("unit_map") or {}).items() if v}
+    nontax = s.get("nontax") or ""                  # baris tanpa PPN di Zahir: "" tahan, "lewati", "kena"
+    inclusive = bool(s.get("price_incl_tax"))
 
     fak = [dict(r) for r in fak]
     lines = defaultdict(list)
@@ -101,30 +115,48 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None, customer
         r["ID TKU Penjual"] = digits(s.get("tku")) or (seller + "000000" if seller else "")
 
         raw_discount = False
+        untaxed, kept = 0, []
         for d in lines[r["BARIS"]]:
+            d["key"] = item_key(d.get("Nama Barang Jasa")) or (f"line:{d['_line']}" if d.get("_line") else "")
+            d["Pajak Zahir"], kind = zahir_tax(d)
+            if kind in ("tanpa", "lain") and nontax != "kena":
+                if nontax == "lewati": continue
+                untaxed += 1
+            kept.append(d)
             code = unit_code(d.get("Satuan Zahir"), units)
             if code: d["Nama Satuan Ukur"] = code
+            edit = item_edits.get(d["key"]) or {}
             for k, col in ITEM_FIELDS.items():
-                v = (item_edits.get(item_key(d.get("Nama Barang Jasa"))) or {}).get(k)
+                v = edit.get(k)
                 if v: d[col] = str(v).strip()
-            qty, price, raw = D(d.get("Jumlah Barang Jasa")), D(d.get("Harga Satuan")), D(d.get("_diskon_asli", d.get("Total Diskon")))
+            qty, price, raw = D(d.get("Jumlah Barang Jasa")), D(d.get("_harga_asli", d.get("Harga Satuan"))), D(d.get("_diskon_asli", d.get("Total Diskon")))
             d["_diskon_asli"] = float(raw)
             raw_discount = raw_discount or raw != 0
-            disc = discount_amount(qty, price, raw, mode)
+            kurs = D(d.get("_kurs") or 1)
+            d["Kurs"] = float(kurs)
+            # harga sudah dikali kurs di query; diskon berupa nominal juga harus dirupiahkan
+            disc = discount_amount(qty, price, raw if mode == "persen" else raw * kurs, mode)
+            if inclusive:                                # harga termasuk PPN -> keluarkan pajaknya dulu
+                effective = rate * 11 / 12 if r["Kode Transaksi"] in other_codes else rate
+                divisor = 1 + effective / 100
+                price, disc = price / divisor, disc / divisor
+                d["_harga_asli"] = d.get("_harga_asli", d.get("Harga Satuan"))
+                d["Harga Satuan"] = money(D(d["_harga_asli"]) / divisor)
+                price = D(d["Harga Satuan"])
             base = D(money(qty * price - disc))
             other = D(money(base * 11 / 12)) if r["Kode Transaksi"] in other_codes else base
             d["Total Diskon"], d["DPP"], d["DPP Nilai Lain"] = money(disc), money(base), money(other)
             d["Tarif PPN"], d["PPN"] = float(rate), money(other * rate / 100)
             out_det.append(d)
 
-        g = lines[r["BARIS"]]
+        lines[r["BARIS"]] = g = kept
         for k, col in (("dpp", "DPP"), ("other", "DPP Nilai Lain"), ("ppn", "PPN")):
             r[k] = money(sum((D(d[col]) for d in g), Decimal(0)))
-        r["issues"] = issues(r, g, seller, raw_discount and mode not in DISCOUNT_MODES)
+        r["issues"] = issues(r, g, seller, raw_discount and mode not in DISCOUNT_MODES, untaxed)
     return fak, out_det
 
 
-def issues(r, lines, seller, discount_unset):
+def issues(r, lines, seller, discount_unset, untaxed=0):
     w = []
     if len(seller) != 16:
         w.append("NPWP penjual " + (f"baru {len(seller)} digit, harus 16" if seller else "belum diisi") + " (perbaiki di Default & Mapping, lalu klik Simpan)")
@@ -142,8 +174,9 @@ def issues(r, lines, seller, discount_unset):
         w.append("Kode 07/08 wajib keterangan tambahan dan cap fasilitas")
     if not lines: w.append("Faktur tanpa baris barang/jasa")
     if any(not str(d.get("Nama Barang Jasa") or "").strip() for d in lines): w.append("Ada baris tanpa nama barang/jasa")
-    if any(not d.get("Kode Barang Jasa") for d in lines): w.append("Ada baris tanpa kode barang/jasa")
+    if any(not re.fullmatch(r"\d{6}", d.get("Kode Barang Jasa") or "") for d in lines): w.append("Kode barang/jasa harus 6 digit angka")
     if any(not re.fullmatch(r"UM\.\d{4}", d.get("Nama Satuan Ukur") or "") for d in lines): w.append("Kode satuan tidak valid")
     if any(D(d["DPP"]) < 0 for d in lines): w.append("DPP negatif: periksa cara hitung diskon")
+    if untaxed: w.append(f"{untaxed} baris tanpa PPN di Zahir: tentukan perlakuannya di Default & Mapping")
     if discount_unset: w.append("Ada diskon: pilih cara hitung diskon di Default & Mapping")
     return w

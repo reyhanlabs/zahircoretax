@@ -1,5 +1,6 @@
 """Zahir ERP - Coretax: API Flask (Vercel mendeteksi `app`). Password tidak disimpan; data pajak hanya ditahan di memori function beberapa menit."""
 import datetime as dt
+import gzip
 import hashlib
 import ipaddress
 import os
@@ -50,7 +51,11 @@ def _any_error(ex):
 def server_of(raw):
     """Validasi alamat server dari browser -> (protocol, host)."""
     proto, host = core.parse_server(raw)
-    name = host.split(":")[0].lower()
+    # hanya nama host biasa: karakter seperti @ # ? \ bisa membuat permintaan (beserta rahasia) terkirim ke server lain
+    if not re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(:\d{1,5})?", host):
+        raise ApiError("Alamat server tidak valid. Contoh: demo.zahirerp.com")
+    host = host.lower()
+    name = host.split(":")[0]
     try:
         ipaddress.ip_address(name); raise ApiError("Alamat IP tidak diizinkan di versi web. Gunakan aplikasi desktop.")
     except ValueError:
@@ -140,8 +145,8 @@ def companies_full(tok, proto, host, clients, me=None):
             out, seen = [], set()
             try:
                 for page in range(1, 51):
-                    r = requests.get(root + ep, headers=h, timeout=60, params=core._company_params(style, page))
-                    if r.status_code >= 400: raise RuntimeError(f"HTTP {r.status_code}")
+                    r = requests.get(root + ep, headers=h, timeout=20, params=core._company_params(style, page), allow_redirects=False)
+                    if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}")
                     data = r.json()
                     items = core.rows_from(data) or (data if isinstance(data, list) else [data])
                     n = len(out)
@@ -202,7 +207,14 @@ def is_demo(b):
     return DEMO_ON and request.headers.get("Authorization") == "Bearer " + demo.TOKEN and b.get("slug") == demo.SLUG
 
 
-def login_error(failures):
+def client_note(host):
+    """Beri tahu apakah env client khusus server ini terbaca (nilainya tidak pernah ditampilkan)."""
+    name = host.split(":")[0].lower()
+    env = "ZAHIR_CLIENT_" + name.upper().replace(".", "_")
+    return f" Client khusus {name}: " + ("terpakai." if CLIENTS.get(name) else f"BELUM terbaca (env {env}), memakai client bawaan.")
+
+
+def login_error(failures, note=""):
     """Tampilkan kode dan pesan asli Zahir supaya penyebabnya bisa dilacak."""
     text = failures[-1]
     m = re.search(r"HTTP (\d+)", text)
@@ -210,7 +222,7 @@ def login_error(failures):
     found = re.search(r'"(?:message|error_description|error)"\s*:\s*"((?:[^"\\]|\\.){1,160})"', text)
     detail = f" Jawaban Zahir: HTTP {code}" + (f", {found.group(1)}" if found else "") + "."
     head = "Email atau password salah, atau akun tidak dikenal di server ini." if code in (400, 401) else "Login gagal."
-    return ApiError(head + detail, code if code in (400, 401, 403) else 502)
+    return ApiError(head + detail + note, code if code in (400, 401, 403) else 502)
 
 
 @app.post("/api/login")
@@ -225,6 +237,7 @@ def login():
     tries = client_list(host)
     tok = me = used = None
     failures = []
+    note = client_note(host)
     for client in tries:                              # semua client dicoba sebelum menyerah
         try:
             tok, me = core.login(email, pw, base, client, slug)
@@ -232,7 +245,11 @@ def login():
             break
         except RuntimeError as ex:
             failures.append(str(ex))
-    if not used: raise login_error(failures)
+        except ValueError:                           # balasan bukan JSON / tanpa token: alamat API salah
+            raise ApiError(f"{host} tidak membalas seperti API Zahir. Cek alamat API di tab Network (Request URL request \"me\")." + note, 502)
+        except requests.RequestException as ex:
+            raise ApiError(f"Tidak bisa terhubung ke {host} ({type(ex).__name__}). Server harus bisa diakses dari internet." + note, 502)
+    if not used: raise login_error(failures, note)
     tries = [used] + [x for x in tries if x != used]      # client yang berhasil dicoba lebih dulu
     cos, note = companies_full(tok, proto, host, tries, me)
     if slug and not any(c.get("slug") == slug for c in cos):
@@ -286,8 +303,8 @@ def load(b):
     f.update(d1=d1, d2=d2, npwp=rules.digits(s.get("npwp")), kode_a=str(s.get("kode_a") or "000000"),
              kode_b=str(s.get("kode_b") or "000000"), kode_trx=str(s.get("kode_trx") or "04"),
              ket_tambahan=str(s.get("ket") or ""), cap_fasilitas=str(s.get("cap") or ""), cust_ids=[])
-    fak, det = demo.fetch(f) if is_demo(b) else fetch_cached(f, bool(b.get("fresh")))
-    return rules.apply(fak, det, s, b.get("invoice_edits"), b.get("item_edits"), b.get("customer_edits"))
+    fak, det, notes = (*demo.fetch(f), []) if is_demo(b) else fetch_cached(f, bool(b.get("fresh")))
+    return (*rules.apply(fak, det, s, b.get("invoice_edits"), b.get("item_edits"), b.get("customer_edits")), notes)
 
 
 def public_row(r):
@@ -299,8 +316,8 @@ def public_row(r):
 @app.post("/api/preview")
 def preview():
     start = time.monotonic()
-    fak, det = load(body())
-    return jsonify(faktur=[public_row(r) for r in fak], detail=[public_row(r) for r in det],
+    fak, det, notes = load(body())
+    return jsonify(faktur=[public_row(r) for r in fak], detail=[public_row(r) for r in det], notes=notes,
                    seconds=round(time.monotonic() - start, 1))
 
 
@@ -308,7 +325,7 @@ def selected(b):
     """Hanya faktur yang dipilih; export ditolak bila masih ada yang belum lengkap."""
     ids = {str(x) for x in b.get("ids") or []}
     if not ids: raise ApiError("Pilih minimal satu faktur.")
-    fak, det = load(b)
+    fak, det, _ = load(b)
     fak = [r for r in fak if r["id"] in ids]
     if len({r["id"] for r in fak}) != len(ids):
         raise ApiError("Sebagian faktur terpilih tidak ditemukan lagi. Tampilkan ulang datanya.", 409)
@@ -332,7 +349,16 @@ def export(fmt):
 
 @app.after_request
 def no_store(resp):
-    if request.path.startswith("/api/"): resp.headers["Cache-Control"] = "no-store"
+    if not request.path.startswith("/api/"): return resp
+    resp.headers["Cache-Control"] = "no-store"
+    # Vercel membatasi respons 4,5 MB: data faktur yang banyak dikompres
+    if "gzip" in request.headers.get("Accept-Encoding", "") and "Content-Encoding" not in resp.headers:
+        resp.direct_passthrough = False
+        raw = resp.get_data()
+        if len(raw) > 100_000:
+            resp.set_data(gzip.compress(raw, 5))
+            resp.headers["Content-Encoding"] = "gzip"
+            resp.headers["Vary"] = "Accept-Encoding"
     return resp
 
 

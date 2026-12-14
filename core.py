@@ -9,14 +9,23 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 
+# {STATUS}: faktur draft/belum disetujui tidak boleh menjadi faktur pajak. Tanggal di-cast ::date supaya
+# transaksi berjam pada hari terakhir periode tidak terlewat.
 HEADER_CTE = """WITH header AS (
     SELECT j.id, j.tanggal, j.nojurnal, j.contact_id,
            ROW_NUMBER() OVER (ORDER BY j.tanggal, j.nojurnal, j.id) AS baris
     FROM public.g_jurnal j
-    WHERE j.tanggal BETWEEN '{D1}' AND '{D2}'
-      AND j.kelompok = 4{CUST}
+    WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}'
+      AND j.kelompok = 4{CUST}{STATUS}
       AND EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id)
 )"""
+
+STATUS_SQL = "\n      AND COALESCE(j.status::text, 'approved') = 'approved'"
+Q_SKIPPED = """SELECT j.status::text AS status, COUNT(*) AS n FROM public.g_jurnal j
+WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}' AND j.kelompok = 4{CUST}
+  AND COALESCE(j.status::text, 'approved') <> 'approved'
+  AND EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id)
+GROUP BY j.status::text;"""
 
 # Kolom pembeli opsional: tidak semua versi/server Zahir punya kolom ini. Bila tidak ada, pakai nilai pengganti.
 #   kunci = (tabel, kolom) -> (ekspresi bila ada, ekspresi pengganti bila tidak ada)
@@ -36,26 +45,41 @@ WHERE table_name IN ('cardfile', 'emails')
 
 # Probe per kolom: COUNT(...) WHERE FALSE selalu menghasilkan tepat 1 baris bila kolom ada, dan error / 0 baris
 # bila tidak ada. Tidak bergantung pada server mengirim error HTTP (sebagian server zsql membalas 200 + pesan error).
+def _count(table, *cols):
+    return f"SELECT {', '.join(f'COUNT({c}) AS ok{i}' for i, c in enumerate(cols))} FROM {table} WHERE FALSE;"
+
+
 COL_PROBES = {
-    ("sales", "coretax_transaction_code"): "SELECT COUNT(coretax_transaction_code) AS ok FROM sales WHERE FALSE;",
-    ("cardfile", "identity_type"): "SELECT COUNT(identity_type) AS ok FROM cardfile WHERE FALSE;",
-    ("cardfile", "country_code"):  "SELECT COUNT(country_code) AS ok FROM cardfile WHERE FALSE;",
-    ("cardfile", "tku_id"):        "SELECT COUNT(tku_id) AS ok FROM cardfile WHERE FALSE;",
-    ("emails", "value"):           "SELECT COUNT(value) AS ok, COUNT(data_id) AS ok2 FROM emails WHERE FALSE;",
+    ("sales", "coretax_transaction_code"): _count("sales", "coretax_transaction_code"),
+    ("cardfile", "identity_type"): _count("cardfile", "identity_type"),
+    ("cardfile", "country_code"):  _count("cardfile", "country_code"),
+    ("cardfile", "tku_id"):        _count("cardfile", "tku_id"),
+    ("emails", "value"):           _count("emails", "value", "data_id"),
+    ("g_jurnal", "status"):        _count("g_jurnal", "status"),
+    ("sales", "nilaikurs"):        _count("sales", "nilaikurs"),
+    ("itemsale", "parent_id"):     _count("itemsale", "parent_id"),
+    ("itemsale", "jumlahf1"):      _count("itemsale", "jumlahf1", "hargaf1"),
+    ("items_taxes", "tax_id"):     "SELECT COUNT(it.item_id) AS ok, COUNT(t.persentase) AS ok2 "
+                                   "FROM items_taxes it JOIN tax t ON t.id = it.tax_id WHERE FALSE;",
 }
 _COL_CACHE = {}
+# gangguan sementara (jaringan, sesi, server sibuk); selain ini dianggap kolom/tabel tidak ada
+_TRANSIENT = re.compile(r"HTTP (401|429|502|503|504)\b|timed out|timeout", re.I)
 
 
 def detect_cols(f):
     """Set (tabel, kolom) opsional yang tersedia di database ini (di-cache per server+slug)."""
     key = (f.get("url"), f.get("slug"))
     if key in _COL_CACHE: return _COL_CACHE[key]
-    avail = set()
     def probe(q):
-        try: return bool(run(q, f))
-        except Exception: return False
+        for attempt in (1, 2):
+            try: return bool(run(q, f))
+            except Exception as ex:
+                if not (isinstance(ex, requests.RequestException) or _TRANSIENT.search(str(ex))): return False
+                if attempt == 2:        # jangan diam-diam menganggap kolom tidak ada: draft/kurs/pajak bisa salah
+                    raise RuntimeError(f"Struktur database tidak bisa diperiksa, coba lagi. {ex}") from ex
     with ThreadPoolExecutor(len(COL_PROBES)) as pool:
-        avail.update(k for k, ok in zip(COL_PROBES, pool.map(probe, COL_PROBES.values())) if ok)
+        avail = {k for k, ok in zip(COL_PROBES, pool.map(probe, COL_PROBES.values())) if ok}
     if ("emails", "value") in avail: avail.add(("emails", "data_id"))
     _COL_CACHE[key] = avail
     return avail
@@ -278,21 +302,38 @@ def cust_filter(f):
     if not ids: return ""
     return "\n      AND j.contact_id::text IN (" + ", ".join(f"'{x}'" for x in ids) + ")"
 
-Q_DETAIL = HEADER_CTE + """
-SELECT h.baris AS "Baris",
-    CASE WHEN i.product_id IS NOT NULL THEN 'A' ELSE 'B' END AS "Barang/Jasa",
+def build_q_detail(avail, unit=True):
+    """Baris faktur. Faktur dari surat jalan: qty/harga/diskon ada di baris induk (itemsale.parent_id);
+    qty & harga memakai satuan transaksi (jumlahf1/hargaf1); harga valas dikali kurs faktur."""
+    has = lambda k: k in avail
+    parent, f1 = has(("itemsale", "parent_id")), has(("itemsale", "jumlahf1"))
+    def pick(col, col_f1=None):
+        names = ([col_f1] if col_f1 and f1 else []) + [col]
+        parts = [f"{t}.{c}" for c in names for t in (("p", "i") if parent else ("i",))]
+        return f"COALESCE({', '.join(parts)})" if len(parts) > 1 else parts[0]
+    ref = lambda col: f"COALESCE(i.{col}, p.{col})" if parent else f"i.{col}"
+    kurs = "COALESCE(NULLIF(s.nilaikurs, 0), 1)" if has(("sales", "nilaikurs")) else "1"
+    unit_col = "u.kodeunit" if unit else "''"
+    tax = ("""(SELECT string_agg(t.persentase::text, ',') FROM items_taxes it JOIN tax t ON t.id = it.tax_id
+     WHERE it.item_id = i.id)""" if has(("items_taxes", "tax_id")) else "NULL")
+    joins = ["JOIN itemsale i ON i.transaction_id = h.id"]
+    if parent: joins.append("LEFT JOIN itemsale p ON p.id = i.parent_id")
+    if has(("sales", "nilaikurs")): joins.append("LEFT JOIN LATERAL (SELECT nilaikurs FROM sales WHERE transaction_id = h.id LIMIT 1) s ON TRUE")
+    joins.append(f"LEFT JOIN inventor inv ON inv.id = {ref('product_id')}")
+    if unit: joins.append(f"LEFT JOIN unit u ON u.id = {pick('unit_id') if parent else 'i.unit_id'}")
+    return HEADER_CTE + f"""
+SELECT h.baris AS "Baris", h.id AS "_hid", i.id AS "_line",
+    CASE WHEN {ref('product_id')} IS NOT NULL THEN 'A' ELSE 'B' END AS "Barang/Jasa",
     '' AS "Kode Barang Jasa", inv.deskripsi AS "Nama Barang Jasa",
-    'UM.0033' AS "Nama Satuan Ukur", {UNIT_COL} AS "Satuan Zahir", i.harga AS "Harga Satuan", i.jumlah AS "Jumlah Barang Jasa",
-    COALESCE(i.discount, 0) AS "Total Diskon",
-    ROUND((i.jumlah * i.harga)::numeric, 2) AS "DPP",
-    ROUND((i.jumlah * i.harga / 12 * 11)::numeric, 2) AS "DPP Nilai Lain",
-    12 AS "Tarif PPN",
-    ROUND((i.jumlah * i.harga / 12 * 11 * 0.12)::numeric, 2) AS "PPN",
+    'UM.0033' AS "Nama Satuan Ukur", {unit_col} AS "Satuan Zahir",
+    ROUND((COALESCE({pick('harga', 'hargaf1')}, 0) * {kurs})::numeric, 6) AS "Harga Satuan",
+    COALESCE({pick('jumlah', 'jumlahf1')}, 0) AS "Jumlah Barang Jasa",
+    COALESCE({pick('discount')}, 0) AS "Total Diskon", {kurs} AS "_kurs",{"" if tax == "NULL" else f' {tax} AS "_pajak",'}
     0 AS "Tarif PPnBM", 0 AS "PPnBM"
 FROM header h
-JOIN itemsale i ON i.transaction_id = h.id
-LEFT JOIN inventor inv ON inv.id = i.product_id{UNIT_JOIN}
+""" + "\n".join(joins) + """
 ORDER BY h.baris, i.id;"""
+
 
 FAKTUR_COLS = ["BARIS", "Tanggal Faktur", "Jenis Faktur", "Kode Transaksi", "Keterangan Tambahan",
     "Dokumen Pendukung", "Period Dok Pendukung", "Referensi", "Cap Fasilitas", "ID TKU Penjual",
@@ -371,8 +412,8 @@ def run(query, f):
     last = None
     for u in (f["url"], f["url"] + "?is_show_as_table=true"):
         for kind, value in bodies:
-            r = requests.post(u, headers=h, timeout=180, **{kind: value})
-            if r.status_code >= 400:
+            r = requests.post(u, headers=h, timeout=55, allow_redirects=False, **{kind: value})
+            if r.status_code >= 300:
                 last = RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
                 if r.status_code == 415: continue              # bentuk kiriman ditolak: coba bentuk berikutnya
                 break
@@ -423,18 +464,14 @@ def normalize_buyer(r):
         r["ID TKU Pembeli"] = (raw if re.fullmatch(r"\d{16}", raw) else "0" * 16) + "000000"
 
 
-UNIT_SQL = ("u.kodeunit", "\nLEFT JOIN unit u ON u.id = i.unit_id")
-
-
-def fetch_detail(q, f):
-    """Ambil baris faktur beserta satuan Zahir; bila tabel/kolom satuan tidak ada, ulangi tanpa satuan."""
-    fill = lambda col, join: q.replace("{UNIT_COL}", col).replace("{UNIT_JOIN}", join)
+def fetch_detail(sub, f, avail):
+    """Baris faktur beserta satuan Zahir; bila tabel/kolom satuan tidak ada, ulangi tanpa satuan."""
     try:
-        det = run(fill(*UNIT_SQL), f)
+        det = run(sub(build_q_detail(avail)), f)
         if det: return det
     except Exception:
         pass
-    try: return run(fill("''", ""), f)
+    try: return run(sub(build_q_detail(avail, unit=False)), f)
     except Exception as ex: raise RuntimeError(f"Query DetailFaktur gagal: {ex}") from ex
 
 
@@ -444,12 +481,14 @@ def fetch(f):
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
             raise ValueError("Tanggal harus YYYY-MM-DD")
     cf = cust_filter(f)
-    sub = lambda q: q.replace("{D1}", d1).replace("{D2}", d2).replace("{CUST}", cf)
     avail = detect_cols(f)                                     # kolom opsional yang ada di database ini
-    pool = ThreadPoolExecutor(1)
-    detail = pool.submit(fetch_detail, sub(Q_DETAIL), f)
+    status = STATUS_SQL if ("g_jurnal", "status") in avail else ""
+    sub = lambda q: (q.replace("{D1}", d1).replace("{D2}", d2).replace("{CUST}", cf).replace("{STATUS}", status))
+    pool = ThreadPoolExecutor(2)
+    detail = pool.submit(fetch_detail, sub, f, avail)
+    skipped = pool.submit(run, sub(Q_SKIPPED), f) if status else None
     pool.shutdown(wait=False)
-    fak, err, cols = [], None, set(avail)
+    fak, err, cols = [], None, set(avail) & set(OPTIONAL_COLS) | ({("emails", "data_id")} & set(avail))
     for _ in range(len(OPTIONAL_COLS) + 2):
         try:
             fak = run(sub(build_q_faktur(cols)), f); err = None
@@ -458,7 +497,7 @@ def fetch(f):
             m = re.search(r'column\s+"?(?:\w+\.)?(\w+)"?\s+does not exist', str(ex), re.I)
             hit = {k for k in cols if m and k[1] == m.group(1).lower()}
             if hit:                                            # kolom yang disebut error -> pakai nilai pengganti
-                cols -= hit; _COL_CACHE[(f.get("url"), f.get("slug"))] = set(cols); continue
+                cols -= hit; _COL_CACHE[(f.get("url"), f.get("slug"))] = set(avail) - hit; continue
             if cols: cols = set(); continue                    # error lain: coba versi tanpa kolom opsional
             break
         if fak or not cols or not detail.result(): break                   # header kosong padahal detail ada = gagal diam-diam
@@ -467,7 +506,24 @@ def fetch(f):
     if not fak and det:
         raise RuntimeError("Query Faktur tidak menghasilkan data padahal DetailFaktur ada "
                            f"({len(det)} baris). Detail error: {err or 'server tidak mengirim pesan error'}")
-    fix_types(fak, "BARIS"); fix_types(det, "Baris", NUM_COLS)
+    fix_types(fak, "BARIS"); fix_types(det, "Baris", NUM_COLS + ["_kurs"])
+    # pasangkan baris ke fakturnya lewat id, bukan nomor urut (data bisa bertambah di antara dua query)
+    seq = {str(r.get("_id")): r["BARIS"] for r in fak}
+    for d in det:
+        if "_hid" in d: d["Baris"] = seq.get(str(d["_hid"]), -1)
+    det = [d for d in det if d["Baris"] != -1]
+    notes = []
+    if not status: notes.append("Status transaksi (draft/disetujui) tidak bisa dibaca di database ini. Pastikan tidak ada faktur draft yang ikut.")
+    else:
+        try:
+            for row in skipped.result():
+                notes.append(f"{int(float(row['n']))} faktur berstatus \"{row['status']}\" tidak ikut diambil.")
+        except Exception:
+            notes.append("Faktur yang belum disetujui tidak ikut diambil.")
+    if ("sales", "nilaikurs") not in avail:
+        notes.append("Kurs faktur tidak bisa dibaca: faktur valas belum dirupiahkan. Periksa sebelum export.")
+    if ("items_taxes", "tax_id") not in avail:
+        notes.append("Pajak per baris tidak bisa dibaca: semua baris dianggap kena PPN. Periksa sebelum export.")
     tku = re.sub(r"\D", "", f["npwp"]) + "000000" if f["npwp"] else ""
     kd = re.sub(r"\D", "", f.get("kode_trx") or "") or "04"
     for r in fak:
@@ -484,7 +540,7 @@ def fetch(f):
         if not str(r.get("Kode Barang Jasa") or "").strip():
             r["Kode Barang Jasa"] = (f.get("kode_a") if r.get("Barang/Jasa") == "A" else f.get("kode_b")) or ""
             r["_kode_default"] = bool(r["Kode Barang Jasa"])
-    return fak, det
+    return fak, det, notes
 
 
 def validate(fak, det):
@@ -507,17 +563,30 @@ def validate(fak, det):
     return w
 
 
+_BAD_CHARS = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+
+
+def clean(v):
+    """Buang karakter yang membuat XML/Excel rusak, rapikan spasi dan baris baru."""
+    if not isinstance(v, str): return v
+    return re.sub(r"\s+", " ", _BAD_CHARS.sub(" ", v)).strip()
+
+
 def build_xlsx(fak, det, npwp):
     wb = Workbook()
     ws = wb.active; ws.title = "Faktur"
     ws.append(["NPWP Penjual", npwp]); ws.append([])
     ws.append(FAKTUR_COLS)
-    for r in fak: ws.append([r.get(c) for c in FAKTUR_COLS])
+    for r in fak: ws.append([clean(r.get(c)) for c in FAKTUR_COLS])
     ws.append(["END"])
     wd = wb.create_sheet("DetailFaktur")
     wd.append(DETAIL_COLS)
-    for r in det: wd.append([r.get(c) for c in DETAIL_COLS])
+    for r in det: wd.append([clean(r.get(c)) for c in DETAIL_COLS])
     wd.append(["END"])
+    for sheet in (ws, wd):                                   # teks "=..." dari data tidak boleh jadi rumus
+        for row in sheet.iter_rows():
+            for c in row:
+                if c.data_type == "f": c.data_type = "s"
     for s in (ws, wd):
         for c in s[3 if s is ws else 1]: c.font = Font(name="Arial", bold=True)
         for col in s.columns: s.column_dimensions[col[0].column_letter].width = 18
@@ -525,8 +594,8 @@ def build_xlsx(fak, det, npwp):
     return buf
 
 
-def num(x):
-    try: return f"{float(x):.2f}".rstrip("0").rstrip(".") or "0"
+def num(x, places=2):
+    try: return f"{float(x):.{places}f}".rstrip("0").rstrip(".") or "0"
     except (TypeError, ValueError): return "0"
 
 
@@ -550,17 +619,17 @@ def build_xml(fak, det, npwp):
                 ("BuyerDocumentNumber", r["Nomor Dokumen"]), ("BuyerName", r["Nama Pembeli"]),
                 ("BuyerAdress", r["Alamat Pembeli"]), ("BuyerEmail", r["Email Pembeli"]),
                 ("BuyerIDTKU", r["ID TKU Pembeli"])]:
-            ET.SubElement(t, tag).text = "" if val is None else str(val)
+            ET.SubElement(t, tag).text = "" if val is None else clean(str(val))
         g = ET.SubElement(t, "ListOfGoodService")
         for d in items[r["BARIS"]]:
             x = ET.SubElement(g, "GoodService")
             for tag, val in [("Opt", d["Barang/Jasa"]), ("Code", d["Kode Barang Jasa"]),
                     ("Name", d["Nama Barang Jasa"]), ("Unit", d["Nama Satuan Ukur"]),
-                    ("Price", num(d["Harga Satuan"])), ("Qty", num(d["Jumlah Barang Jasa"])),
+                    ("Price", num(d["Harga Satuan"])), ("Qty", num(d["Jumlah Barang Jasa"], 4)),
                     ("TotalDiscount", num(d["Total Diskon"])), ("TaxBase", num(d["DPP"])),
                     ("OtherTaxBase", num(d["DPP Nilai Lain"])), ("VATRate", num(d["Tarif PPN"])),
                     ("VAT", num(d["PPN"])), ("STLGRate", num(d["Tarif PPnBM"])), ("STLG", num(d["PPnBM"]))]:
-                ET.SubElement(x, tag).text = "" if val is None else str(val)
+                ET.SubElement(x, tag).text = "" if val is None else clean(str(val))
     ET.indent(root)
     return io.BytesIO(ET.tostring(root, encoding="utf-8", xml_declaration=True))
 
@@ -621,8 +690,8 @@ def list_companies(f, me=None):
     for ep, style in COMPANY_ENDPOINTS:
         try:
             for page in range(1, 51):
-                r = requests.get(root + ep, headers=h, timeout=60, params=_company_params(style, page))
-                if r.status_code >= 400:
+                r = requests.get(root + ep, headers=h, timeout=20, params=_company_params(style, page), allow_redirects=False)
+                if r.status_code >= 300:
                     raise RuntimeError(f"HTTP {r.status_code}")
                 try: data = r.json()
                 except ValueError: raise RuntimeError("respons bukan JSON")
@@ -671,8 +740,8 @@ def login(email, password, base=BASE, client=CLIENT_B64, slug=""):
     basic = base64.b64encode(f"{email}:{password}".encode()).decode()
     headers = {"Authorization": "Basic " + basic, "client": client, "Accept": "application/json", "Content-Language": "id"}
     if slug: headers["slug"] = slug                # server ERP: web-nya ikut mengirim nama database saat login
-    r = requests.get(base + "/api/v2/me", timeout=60, headers=headers)
-    if r.status_code >= 400:
+    r = requests.get(base + "/api/v2/me", timeout=50, headers=headers, allow_redirects=False)
+    if r.status_code >= 300:
         raise RuntimeError(f"Login gagal (HTTP {r.status_code}): {r.text[:200]}")
     data = r.json()
     tok = _find_key(data, "access_token") or _find_key(data, "token")

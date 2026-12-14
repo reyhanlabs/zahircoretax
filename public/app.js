@@ -9,10 +9,10 @@ const store = {
   set(k, v) { try { localStorage.setItem("zec_" + k, JSON.stringify(v)); } catch { toast("Browser menolak menyimpan data lokal.", true); } }
 };
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
-const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"", ket:"", cap:"", unit_map:{}};
+const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
 
 const S = {cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
-  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], data:null, sel:new Set(), current:"", report:"rekap",
+  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
 /* ---------- umum ---------- */
@@ -25,7 +25,9 @@ async function api(path, body, raw) {
   const r = await fetch(path, {method: body ? "POST" : "GET",
     headers: {"Content-Type":"application/json", Authorization:"Bearer " + S.token}, body: body && JSON.stringify(body)});
   if (!r.ok) {
-    let m = "HTTP " + r.status; try { m = (await r.json()).error || m; } catch {}
+    let m = r.status === 504 ? "Server terlalu lama menjawab. Persempit periodenya lalu coba lagi."
+      : r.status === 413 || r.status === 500 ? `Permintaan gagal (HTTP ${r.status}). Bila datanya banyak, persempit periodenya.` : "HTTP " + r.status;
+    try { m = (await r.json()).error || m; } catch {}
     if (r.status === 401 && S.slug) logout();
     throw new Error(m);
   }
@@ -54,10 +56,11 @@ const input = (id, value, extra = "") => `<input id="${id}" value="${esc(value)}
 const select = (id, list, cur) => `<select id="${id}">${options(list, cur)}</select>`;
 const trxList = () => S.cfg.kode_trx.map(([c, n]) => [c, `${c} - ${n}`]);
 const refList = (map, trx) => [["", "Pilih (khusus 07/08)"], ...(map[trx] || []).map(([c, n]) => [c, `${c} - ${n}`])];
-const lineKey = d => String(d["Nama Barang Jasa"] || "").trim().toLowerCase();
+const lineKey = d => d.key;
 const linesOf = f => S.data.detail.filter(d => d.Baris === f.BARIS);
-const exported = id => S.history.some(h => h.rows.some(r => r.id === id));
+const exported = id => S.done.has(id);
 const labelOf = h => h.startsWith("<") ? "" : h;                 // judul kolom, dipakai di layar HP
+const notes = () => S.data && S.data.notes.length ? `<div class="note">${S.data.notes.map(esc).join("<br>")}</div>` : "";
 const table = (heads, rows, foot) => `<table><thead><tr>${heads.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${
   rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" class="muted">Belum ada data.</td></tr>`
   }</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${c === "" ? "" : esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
@@ -107,6 +110,9 @@ async function openCompany(slug) {
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", xml:null, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
     custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
+  S.settings.discount_mode ||= "persen";
+  // daftar "sudah diexport" disimpan terpisah: riwayat dibatasi 50 unduhan, tandanya tidak boleh ikut hilang
+  S.done = new Set([...store.get(slug + "_exported", []), ...S.history.flatMap(h => h.rows.map(r => r.id))]);
   $("coName").textContent = S.company; screen("app");
   go(S.settings.npwp ? "data" : "defaults");
   if (!S.settings.npwp) toast("Isi NPWP penjual dan cek nilai default dulu.");
@@ -140,7 +146,7 @@ function moveBuyerEdits(faktur) {
 const chosen = () => S.data ? S.data.faktur.filter(f => S.sel.has(f.id)) : [];
 const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU penjual"], [/^NPWP\/NIK/, "NPWP/NIK pembeli"], [/ID TKU pembeli/, "ID TKU pembeli"],
   [/Nama pembeli/, "Nama pembeli"], [/Alamat/, "Alamat pembeli"], [/07\/08/, "Keterangan 07/08"], [/Kode transaksi/, "Kode transaksi"], [/diskon/i, "Cara hitung diskon"],
-  [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
+  [/tanpa PPN/, "Baris tanpa PPN"], [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
 const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
 const status = f => f.issues.length ? `<div class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}${f.issues.length > 1 ? ` +${f.issues.length - 1}` : ""}</span>
     <button class="link" data-fix="${esc(f.id)}">Lengkapi ›</button></div>`
@@ -152,7 +158,9 @@ const GUIDE = [
     <li>Buka <b>Default &amp; Mapping</b>.</li>
     <li>Isi <b>NPWP penjual</b> 16 digit. NPWP badan lama 15 digit otomatis ditambah 0 di depan. Orang pribadi penduduk memakai NIK.</li>
     <li>Cek kode transaksi, kode barang, kode jasa, dan tarif PPN.</li>
-    <li>Bila ada diskon, pilih <b>Cara hitung diskon</b>. Cocokkan dulu dengan cetakan faktur di Zahir.</li>
+    <li><b>Cara hitung diskon</b> sudah diisi persen. Cocokkan satu faktur berdiskon dengan cetakan di Zahir.</li>
+    <li><b>Baris tanpa PPN di Zahir</b>: pilih apakah barisnya dikeluarkan dari file atau tetap dikenai PPN.</li>
+    <li><b>Harga jual di Zahir</b>: pilih "Sudah termasuk PPN" bila harga di faktur sudah berikut pajak.</li>
     <li>Klik <b>Simpan pengaturan</b>.</li></ol>
     <p><b>Mapping satuan</b> terisi setelah data ditampilkan. Pilihan "Otomatis" memakai kode yang tertulis di dalam kurung.</p>`],
   ["pilih", "1. Pilih transaksi", "data", `<ol>
@@ -186,7 +194,8 @@ const GUIDE = [
     <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>`],
   ["kendala", "Kendala yang sering muncul", "", `<dl class="faq">
     <dt>NPWP penjual belum 16 digit</dt><dd>Isi di Default &amp; Mapping, lalu klik Simpan pengaturan.</dd>
-    <dt>Ada diskon: pilih cara hitung diskon</dt><dd>Pilih di Default &amp; Mapping.</dd>
+    <dt>Baris tanpa PPN di Zahir</dt><dd>Pilih perlakuannya di Default &amp; Mapping.</dd>
+    <dt>Ada faktur yang tidak muncul</dt><dd>Faktur draft atau belum disetujui di Zahir tidak diambil. Jumlahnya tertulis di atas daftar.</dd>
     <dt>Daftar faktur kosong</dt><dd>Cek periode dan pilihan Status export.</dd>
     <dt>Data di Zahir sudah diubah tetapi belum berubah di sini</dt><dd>Klik Tampilkan untuk menarik data terbaru.</dd>
     <dt>Sesi berakhir atau token ditolak</dt><dd>Login ulang.</dd>
@@ -195,6 +204,7 @@ const GUIDE = [
     <li>Pengaturan, koreksi, dan riwayat export tersimpan <b>di browser ini saja</b>. Pengguna atau komputer lain tidak melihatnya, jadi hati-hati export ganda.</li>
     <li>Menghapus data browser ikut menghapus semuanya.</li>
     <li>Koreksi di aplikasi ini <b>tidak mengubah data di Zahir</b>.</li>
+    <li>Diskon atas total faktur, biaya lain, uang muka, dan retur <b>belum dihitung</b>.</li>
     <li>Sebelum export banyak, coba impor 1–2 faktur dan cocokkan angkanya dengan faktur di Zahir.</li></ul>`],
 ];
 
@@ -216,6 +226,7 @@ const VIEWS = {
       ${field("Sampai tanggal", input("d2", S.f2 || S.d2, 'type="date" required'))}
       ${field("Status export", select("show", [["pending","Belum diexport"],["done","Sudah diexport"],["all","Semua"]], S.show))}
       <button class="btn b">Tampilkan</button></form>
+      ${notes()}
       <div class="card"><div class="between"><div><h1>Faktur Penjualan</h1>
           ${S.data ? `<div class="muted">Periode ${dmy(S.d1)} s/d ${dmy(S.d2)} · ${rows.length} faktur</div>` : ""}</div>
         ${S.data ? `<div class="row"><button class="btn o" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
@@ -251,7 +262,8 @@ const VIEWS = {
           ${field("ID TKU pembeli", input("tku", f["ID TKU Pembeli"]))}
           ${field("Nomor dokumen (selain NPWP/NIK)", input("docno", f["Nomor Dokumen"]))}</div></div>
       <div class="card stack"><h2>Barang / jasa <span class="muted">${lines.length}</span></h2>
-        ${lines.map((d, i) => `<div class="line"><div><strong>${esc(d["Nama Barang Jasa"] || "(tanpa nama)")}</strong>${d["Satuan Zahir"] ? ` <span class="muted">· Satuan Zahir: ${esc(d["Satuan Zahir"])}</span>` : ""}</div>
+        ${lines.map((d, i) => `<div class="line"><div><strong>${esc(d["Nama Barang Jasa"] || "(tanpa nama)")}</strong>${d["Satuan Zahir"] ? ` <span class="muted">· Satuan Zahir: ${esc(d["Satuan Zahir"])}</span>` : ""}${d["Pajak Zahir"] ? ` <span class="muted">· Pajak di Zahir: ${esc(d["Pajak Zahir"])}</span>` : ""}${d.Kurs && d.Kurs !== 1 ? ` <span class="muted">· Kurs: ${money(d.Kurs)}</span>` : ""}</div>
+          ${!d["Nama Barang Jasa"] || (S.itemEdits[d.key] || {}).name ? field("Nama barang/jasa", `<input data-line="${i}" data-k="name" value="${esc(d["Nama Barang Jasa"])}">`) : ""}
           <div class="grid">${field("Jenis", `<select data-line="${i}" data-k="opt">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`)}
             ${field("Kode barang/jasa", `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}">`)}
             ${field("Satuan Coretax", `<select data-line="${i}" data-k="unit">${options(UNITS.map(([c, n]) => [c, `${c} ${n}`]), d["Nama Satuan Ukur"])}</select>`)}</div>
@@ -270,7 +282,7 @@ const VIEWS = {
     const xml = S.xml ? (S.xml.length > 30000 ? S.xml.slice(0, 30000) + "\n… (preview dipotong, file unduhan tetap lengkap)" : S.xml) : "";
     const head = [["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"]];
     const cells = f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn)];
-    return `<div class="stack"><div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
+    return `<div class="stack">${notes()}<div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
       <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
       <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
         <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
@@ -315,6 +327,8 @@ const VIEWS = {
       <div class="row">${field("Kode transaksi default", select("kode_trx", trxList(), s.kode_trx))}${field("Kode barang default", input("kode_a", s.kode_a))}
         ${field("Kode jasa default", input("kode_b", s.kode_b))}${field("Tarif PPN (%)", input("vat_rate", s.vat_rate, 'type="number" min="0" max="100" step="0.01"'))}</div>
       <div class="row">${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
+        ${field("Baris tanpa PPN di Zahir", select("nontax", [["","Tahan fakturnya"],["lewati","Jangan ikutkan barisnya"],["kena","Tetap dikenai PPN"]], s.nontax))}
+        ${field("Harga jual di Zahir", select("incl", [["0","Belum termasuk PPN"],["1","Sudah termasuk PPN"]], s.price_incl_tax ? "1" : "0"))}
         ${field("Kode transaksi dengan DPP nilai lain 11/12 (pisahkan koma)", input("dpp_lain", s.dpp_lain_codes.join(", ")))}</div>
       </form>
       <form class="card stack" id="units"><h1>Mapping satuan</h1>
@@ -324,7 +338,7 @@ const VIEWS = {
         ${unitNames().length ? ""
           : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Transaksi dulu, lalu kembali ke sini."}</div>`}</form>
       <div class="card"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${table([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
-        Object.entries(S.itemEdits).map(([k, v]) => [esc(k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>
+        Object.entries(S.itemEdits).map(([k, v]) => [esc(k.startsWith("line:") ? v.name || "(baris tanpa nama)" : k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>
       <div class="actions"><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
   }]
 };
@@ -363,6 +377,7 @@ async function download(fmt) {
   save(blob, `Faktur_Keluaran_${S.d1}_${S.d2}.${fmt}`);
   S.history.unshift({at:Date.now(), fmt, period:`${S.d1} s/d ${S.d2}`, rows:ready.map(f => ({id:f.id, ref:f.Referensi, ppn:f.ppn}))});
   S.history = S.history.slice(0, 50); store.set(S.slug + "_history", S.history);
+  ids.forEach(id => S.done.add(id)); store.set(S.slug + "_exported", [...S.done]);
   go("export");
   toast(`${ready.length} faktur diunduh (${fmt === "xml" ? "XML" : "Excel"}).`);
 }
@@ -373,12 +388,12 @@ function save(blob, name) {
 
 // buka tempat yang perlu dilengkapi, lalu kursor langsung di isian pertama yang bermasalah
 const FIELD_OF = [[/^NPWP\/NIK/, "#npwp"], [/ID TKU pembeli/, "#tku"], [/Nama pembeli/, "#name"], [/Alamat/, "#address"], [/07\/08/, "#ket"], [/Kode transaksi/, "#trx"],
-  [/satuan/i, "[data-k=unit]"], [/kode barang/i, "[data-k=code]"]];
+  [/satuan/i, "[data-k=unit]"], [/kode barang/i, "[data-k=code]"], [/nama barang/i, "[data-k=name]"]];
 function fix(id) {
   const f = S.data.faktur.find(x => x.id === id);
   const first = f.issues[0];
-  if (/penjual|diskon/i.test(first)) {
-    S.back = "data"; go("defaults"); return $(/diskon/i.test(first) ? "discount_mode" : /TKU/.test(first) ? "tku" : "npwp").focus();
+  if (/penjual|diskon|tanpa PPN/i.test(first)) {
+    S.back = "data"; go("defaults"); return $(/tanpa PPN/.test(first) ? "nontax" : /diskon/i.test(first) ? "discount_mode" : /TKU/.test(first) ? "tku" : "npwp").focus();
   }
   S.sel.add(id); S.current = id; S.back = "data"; go("review");
   const hit = FIELD_OF.find(([re]) => re.test(first));
@@ -480,7 +495,7 @@ document.addEventListener("submit", e => {
       if (!BUYER.includes(k)) { (S.invoiceEdits[f.id] ||= {})[k] = v; continue; }
       (S.custEdits[f.cust] ||= {})[k] = v;
     }
-    const orig = {opt:"Barang/Jasa", code:"Kode Barang Jasa", unit:"Nama Satuan Ukur"};
+    const orig = {name:"Nama Barang Jasa", opt:"Barang/Jasa", code:"Kode Barang Jasa", unit:"Nama Satuan Ukur"};
     form.querySelectorAll("[data-line]").forEach(c => {
       const line = lines[c.dataset.line];
       if (c.value.trim() === String(line[orig[c.dataset.k]] ?? "")) return;
@@ -506,7 +521,7 @@ document.addEventListener("submit", e => {
     const lama = npwp.length === 15;                 // NPWP badan format lama: 16 digit = 0 + 15 digit
     if (lama) { npwp = "0" + npwp; if (tku.length === 21) tku = "0" + tku; }
     S.settings = {...S.settings, unit_map:map, npwp, tku, kode_trx:v("kode_trx"), kode_a:v("kode_a"), kode_b:v("kode_b"),
-      vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
+      vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), nontax:v("nontax"), price_incl_tax:v("incl") === "1", dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
     store.set(S.slug + "_settings", S.settings);
     if (S.data) await load(true);
     if (npwp.length !== 16) { go("defaults"); toast(`NPWP penjual ${npwp ? "baru " + npwp.length + " digit" : "belum diisi"}, harus 16 digit.`, true); return; }

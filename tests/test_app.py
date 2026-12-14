@@ -196,7 +196,7 @@ def test_query_satuan_punya_cadangan(monkeypatch, has_unit_table):
         return [{"Baris": 1, "Satuan Zahir": "pcs" if has_unit_table else ""}]
 
     monkeypatch.setattr(core, "run", run)
-    det = core.fetch_detail(core.Q_DETAIL, {})
+    det = core.fetch_detail(lambda q: q, {}, set())
     assert det[0]["Satuan Zahir"] == ("pcs" if has_unit_table else "") and "{UNIT" not in "".join(seen)
 
 
@@ -252,3 +252,82 @@ def test_pembeli_nik_di_file_impor():
     assert (r["NPWP/NIK Pembeli"], r["Nomor Dokumen"], r["ID TKU Pembeli"]) == ("0" * 16, "3171010101010001", "000000")
     tin = {"Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "0012345678901000"}
     assert rules.coretax_buyer(tin) == tin
+
+
+def test_pesan_login_menyebut_client_dan_alamat(client, monkeypatch):
+    def salah(*a, **k): raise ValueError("bukan json")
+    monkeypatch.setattr(web, "client_list", lambda host: ["x"])
+    monkeypatch.setattr(core, "login", salah)
+    r = client.post("/api/login", json={"server": "go.zahirerp.com", "email": "a@b.co", "password": "x"})
+    msg = r.get_json()["error"]
+    assert "tidak membalas seperti API Zahir" in msg and "ZAHIR_CLIENT_GO_ZAHIRERP_COM" in msg
+
+
+def test_alamat_server_nakal_ditolak(client):
+    for bad in ("zahirerp.com:1@evil.com", "evil.com#.zahirerp.com", "evil.com?x=.zahirerp.com", "evil.com\\@a.zahirerp.com", "a b.zahirerp.com"):
+        r = client.post("/api/login", json={"server": bad, "email": "a@b.co", "password": "x"})
+        assert r.status_code == 400, (bad, r.get_json())
+
+
+def test_baris_tanpa_pajak(client):
+    fak = [{"BARIS": 1, "_id": "x", "Referensi": "F1", "Kode Transaksi": "04", "Nama Pembeli": "A", "Alamat Pembeli": "B",
+            "NPWP/NIK Pembeli": "0012345678901000", "Jenis ID Pembeli": "TIN", "ID TKU Pembeli": ""}]
+    line = lambda pajak, nama: {"Baris": 1, "_pajak": pajak, "_line": nama, "Nama Barang Jasa": nama, "Kode Barang Jasa": "000000",
+                                "Nama Satuan Ukur": "UM.0021", "Harga Satuan": 1000, "Jumlah Barang Jasa": 1, "Total Diskon": 0}
+    det = [line("11.00", "kena"), line(None, "bebas")]
+    f, d = rules.apply(fak, det, SETTINGS)
+    assert any("tanpa PPN" in i for i in f[0]["issues"])
+    f, d = rules.apply(fak, det, {**SETTINGS, "nontax": "lewati"})
+    assert len(d) == 1 and f[0]["dpp"] == 1000 and not f[0]["issues"]
+    f, d = rules.apply(fak, det, {**SETTINGS, "nontax": "kena"})
+    assert len(d) == 2 and f[0]["dpp"] == 2000 and not f[0]["issues"]
+
+
+def test_harga_termasuk_ppn_dan_kurs():
+    fak = [{"BARIS": 1, "_id": "x", "Referensi": "F1", "Kode Transaksi": "04", "Nama Pembeli": "A", "Alamat Pembeli": "B",
+            "NPWP/NIK Pembeli": "0012345678901000", "Jenis ID Pembeli": "TIN", "ID TKU Pembeli": ""}]
+    det = [{"Baris": 1, "Nama Barang Jasa": "a", "Kode Barang Jasa": "000000", "Nama Satuan Ukur": "UM.0021",
+            "Harga Satuan": 111000, "Jumlah Barang Jasa": 2, "Total Diskon": 0}]
+    f, d = rules.apply(fak, det, {**SETTINGS, "price_incl_tax": True})
+    assert d[0]["Harga Satuan"] == 100000 and f[0]["dpp"] == 200000 and f[0]["ppn"] == 22000
+    det[0].update({"_kurs": 15000, "Total Diskon": 1})
+    f, d = rules.apply(fak, det, {**SETTINGS, "discount_mode": "satuan"})
+    assert d[0]["Total Diskon"] == 30000
+
+
+def test_nama_kosong_dikoreksi_per_baris():
+    fak = [{"BARIS": 1, "_id": "x", "Referensi": "F1", "Kode Transaksi": "04", "Nama Pembeli": "A", "Alamat Pembeli": "B"}]
+    det = [{"Baris": 1, "_line": n, "Nama Barang Jasa": None, "Harga Satuan": 1, "Jumlah Barang Jasa": 1} for n in ("l1", "l2")]
+    _, d = rules.apply(fak, det, SETTINGS, item_edits={"line:l2": {"name": "Jasa kirim"}})
+    assert [x["Nama Barang Jasa"] for x in d] == [None, "Jasa kirim"]
+
+
+def test_file_aman_dari_karakter_rusak_dan_rumus():
+    from openpyxl import load_workbook
+    fak = [{c: "" for c in core.FAKTUR_COLS}]
+    fak[0].update({"BARIS": 1, "Tanggal Faktur": "11/01/2026", "Nama Pembeli": "=1+1", "Alamat Pembeli": "Jl\x0bA\x00\r\nB"})
+    det = [{c: 0 for c in core.DETAIL_COLS}]
+    det[0].update({"Baris": 1, "Jumlah Barang Jasa": 0.125, "Nama Barang Jasa": "a<&>b"})
+    root = ET.fromstring(core.build_xml(fak, det, "0099887766554000").getvalue())
+    assert root.find(".//BuyerAdress").text == "Jl A B" and root.find(".//Qty").text == "0.125"
+    cell = load_workbook(core.build_xlsx(fak, det, "1"))["Faktur"]["O4"]
+    assert cell.value == "=1+1" and cell.data_type == "s"
+
+
+def test_probe_gangguan_tidak_dianggap_kolom_hilang(monkeypatch):
+    def down(q, f): raise RuntimeError("HTTP 503: sibuk")
+    monkeypatch.setattr(core, "run", down); core._COL_CACHE.clear()
+    with pytest.raises(RuntimeError): core.detect_cols({"url": "u", "slug": "s"})
+    def missing(q, f): raise RuntimeError("HTTP 500: column x does not exist")
+    monkeypatch.setattr(core, "run", missing)
+    assert core.detect_cols({"url": "u", "slug": "s"}) == set()
+    core._COL_CACHE.clear()
+
+
+def test_data_besar_dikompres(client, monkeypatch):
+    import gzip
+    fak = [{"BARIS": i, "_id": str(i), "Referensi": f"F{i}", "Kode Transaksi": "04", "Tanggal Faktur": "11/01/2026",
+            "Alamat Pembeli": "x" * 200} for i in range(3000)]
+    monkeypatch.setattr(web.demo, "fetch", lambda f: (fak, []))
+    r = client.post("/api/preview", json=body(), headers={**DEMO, "Accept-Encoding": "gzip"})
+    assert r.headers["Content-Encoding"] == "gzip" and len(json.loads(gzip.decompress(r.data))["faktur"]) == 3000
