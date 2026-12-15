@@ -301,7 +301,7 @@ const GUIDE = [
     <dt>Daftar faktur kosong</dt><dd>Cek periode dan pilihan Status export.</dd>
     <dt>Data di Zahir sudah diubah tetapi belum berubah di sini</dt><dd>Klik Tampilkan untuk menarik data terbaru.</dd>
     <dt>Sesi berakhir atau token ditolak</dt><dd>Login ulang.</dd>
-    <dt>Email atau password salah</dt><dd>Cek nama server. Untuk server ERP, isi juga Nama database. Bila server klien memakai client sendiri, isi <b>Client header</b> di halaman login (nilai header <b>client</b> pada request <b>me</b> di web ERP mereka: F12, tab Network).</dd></dl>`],
+    <dt>Email atau password salah</dt><dd>Cek nama server. Untuk server ERP, isi juga Nama database. Aplikasi membaca client otomatis dari web server itu. Bila tetap ditolak, isi <b>Client header</b> di halaman login (nilai header <b>client</b> pada request <b>me</b> di web ERP mereka: F12, tab Network).</dd></dl>`],
   ["perhatian", "Hal yang perlu diperhatikan", "", `<ul>
     <li>Pengaturan, koreksi, dan riwayat export tersimpan <b>di browser ini saja</b>. Pengguna atau komputer lain tidak melihatnya, jadi hati-hati export ganda.</li>
     <li>Menghapus data browser ikut menghapus semuanya.</li>

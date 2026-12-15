@@ -205,15 +205,77 @@ def client_of(b):
     return value
 
 
+# Client header dibaca dari javascript web server itu sendiri (file publik yang dimuat browser), lalu hanya dikirim
+# kembali ke server yang sama. Jadi tidak perlu diisi manual dan tidak bocor ke server lain.
+FOUND = {}                                  # host -> (waktu, [client]); hanya di memori
+FOUND_TTL, MISS_TTL = 3600, 300
+_SCRIPT = re.compile(r"""<script[^>]+src\s*=\s*["']([^"']+)["']|<link[^>]+rel\s*=\s*["']modulepreload["'][^>]+href\s*=\s*["']([^"']+)["']""", re.I)
+_CLIENT = re.compile(r"""["']?\bclient["']?\s*[:=]\s*["']([A-Za-z0-9+/]{16,}={0,2})["']""")
+
+
+def _client_like(v):
+    """base64 dari "id:secret": hasil decode berupa teks cetak yang memuat satu tanda titik dua."""
+    try:
+        raw = base64.b64decode(v + "=" * (-len(v) % 4), validate=True).decode("ascii")
+    except (ValueError, UnicodeError):
+        return False
+    return raw.count(":") == 1 and all(32 < ord(c) < 127 for c in raw) and len(raw) >= 12
+
+
+def _grab(url, host, limit):
+    """Ambil teks file dari host yang sama (tanpa redirect), dibatasi ukurannya."""
+    r = requests.get(url, timeout=8, allow_redirects=False, stream=True, headers={"Accept": "*/*", "User-Agent": "Mozilla/5.0"})
+    try:
+        if r.status_code != 200: return ""
+        data = b""
+        for chunk in r.iter_content(65536):
+            data += chunk
+            if len(data) >= limit: break
+        return data.decode("utf-8", "ignore")
+    finally:
+        r.close()
+
+
+def discover_clients(host):
+    """Cari nilai header client di halaman dan javascript web server. Hasil bisa kosong."""
+    now = time.time()
+    hit = FOUND.get(host)
+    if hit and now < hit[0]: return hit[1]
+    found, deadline = [], now + 20
+    try:
+        base = f"https://{host}/"
+        html = _grab(base, host, 1_000_000)
+        urls = []
+        for m in _SCRIPT.finditer(html):
+            u = requests.compat.urljoin(base, (m.group(1) or m.group(2)).strip())
+            parts = requests.compat.urlparse(u)
+            if parts.scheme == "https" and parts.netloc.lower() == host and u not in urls: urls.append(u)
+        # file utama aplikasi biasanya yang bernama main/index/app: dahulukan
+        urls.sort(key=lambda u: 0 if re.search(r"/(main|index|app|chunk-vendors)[^/]*\.js", u, re.I) else 1)
+        found += [v for v in _CLIENT.findall(html) if _client_like(v)]
+        for u in urls[:14]:
+            if found or time.time() > deadline: break
+            found += [v for v in _CLIENT.findall(_grab(u, host, 6_000_000)) if _client_like(v)]
+    except Exception:                       # apa pun yang salah: cukup anggap tidak ketemu
+        pass
+    found = list(dict.fromkeys(found))[:3]
+    FOUND[host] = (now + (FOUND_TTL if found else MISS_TTL), found)
+    return found
+
+
 def client_list(host, given=""):
-    """Urutan client yang dicoba. Client bawaan dari env TIDAK dikirim ke domain di luar ALLOWED_SERVERS."""
-    own = CLIENTS.get(host.split(":")[0].lower())
-    preset = [own] if own else [c for c in (GO_CLIENT_B64, core.CLIENT_B64) if c] if is_listed(host) else []
-    out = list(dict.fromkeys(([given] if given else []) + preset))
+    """Urutan client yang dicoba: isian user, client dari env untuk host itu, lalu yang dibaca dari web server.
+    Client bawaan dari env TIDAK dikirim ke domain di luar ALLOWED_SERVERS."""
+    name = host.split(":")[0].lower()
+    own = CLIENTS.get(name)
+    generic = [c for c in (GO_CLIENT_B64, core.CLIENT_B64) if c] if is_listed(host) else []
+    out = [given] if given else []
+    if own: out.append(own)
+    if not given and not own: out += discover_clients(name)      # khusus server ini, lebih mungkin cocok
+    out += generic if not own else []
+    out = list(dict.fromkeys(out))
     if not out:
-        if not is_listed(host):
-            raise ApiError(f"Server {host} belum dikenal aplikasi. Isi Client header di halaman login.")
-        raise ApiError("Server belum dikonfigurasi: isi env ZAHIR_CLIENT_B64 (lihat README).", 500)
+        raise ApiError(f"Client untuk {host} tidak ditemukan otomatis. Isi Client header di halaman login (opsional di bagian lanjutan).")
     return out
 
 
@@ -256,8 +318,9 @@ def client_note(host, given=""):
     """Beri tahu apakah client khusus server ini terbaca (nilainya tidak pernah ditampilkan)."""
     name = host.split(":")[0].lower()
     if given: return " Client header isian Anda sudah dicoba."
-    return f" Client khusus {name}: " + ("terpakai." if CLIENTS.get(name) else
-                                         "BELUM terbaca (isi Client header di halaman login, atau env ZAHIR_CLIENTS).")
+    if CLIENTS.get(name): return f" Client khusus {name}: terpakai."
+    hit = FOUND.get(name)
+    return f" Client dibaca otomatis dari {name}." if hit and hit[1] else f" Client khusus {name}: tidak ditemukan (isi Client header di halaman login, atau env ZAHIR_CLIENTS)."
 
 
 def login_error(failures, note=""):

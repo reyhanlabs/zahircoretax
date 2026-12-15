@@ -17,7 +17,7 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 1. Buat repo GitHub **private**, push folder ini.
 2. Vercel → Add New Project → pilih repo.
 3. Isi Environment Variables: `ZAHIR_CLIENT_B64`, `ZAHIR_GO_CLIENT_B64` (bila perlu), `DEMO_MODE=0` untuk produksi.
-4. Server klien dengan client sendiri: user bisa mengisi **Client header** di halaman login (tanpa env, tanpa redeploy).
+4. Client dibaca otomatis dari javascript web server itu sendiri (hanya dikirim balik ke server yang sama), jadi URL apa pun biasanya langsung bisa login. Bila gagal dibaca, atau server klien memakai client sendiri: user bisa mengisi **Client header** di halaman login (tanpa env, tanpa redeploy).
    Bila ingin diisi terpusat, pakai satu env `ZAHIR_CLIENTS`, satu baris per server, lalu redeploy.
 
        demo.zahirerp.com=<client header server itu>

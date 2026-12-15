@@ -475,3 +475,60 @@ def test_pembeli_tanpa_identitas_diisi_nol():
     r = {"Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "0012345678901000", "ID TKU Pembeli": ""}
     rules.tidy_buyer(r)
     assert r["Jenis ID Pembeli"] == "TIN" and r["ID TKU Pembeli"] == "0012345678901000000000"
+
+
+def test_client_temuan_dari_javascript_server(monkeypatch):
+    import base64 as b64
+    import app as appmod
+    good = b64.b64encode(b"web-client-1:abcdef123456").decode()
+    pages = {
+        "https://erp.contoh.id/": '<html><script src="/static/main.abc.js"></script><script src="https://evil.test/x.js"></script></html>',
+        "https://erp.contoh.id/static/main.abc.js": 'var a={baseURL:"/api",headers:{client:"%s"}};' % good,
+    }
+    calls = []
+
+    class R:
+        def __init__(s, t): s.status_code, s.t = (200 if t is not None else 404), (t or "")
+        def iter_content(s, n): yield s.t.encode()
+        def close(s): pass
+
+    def fake_get(url, **kw):
+        calls.append(url); return R(pages.get(url))
+    monkeypatch.setattr(appmod.requests, "get", fake_get)
+    appmod.FOUND.clear()
+    assert appmod.discover_clients("erp.contoh.id") == [good]
+    assert all(not u.startswith("https://evil.test") for u in calls)          # hanya file dari host yang sama
+    assert appmod.discover_clients("erp.contoh.id") == [good]                 # kedua kali dari cache
+    n = len(calls); appmod.discover_clients("erp.contoh.id"); assert len(calls) == n
+
+
+def test_client_palsu_diabaikan(monkeypatch):
+    import app as appmod
+    class R:
+        status_code = 200
+        def iter_content(s, n): yield b'x={client:"AAAAAAAAAAAAAAAAAAAA"};y={client:"not base64 at all!!"}'
+        def close(s): pass
+    monkeypatch.setattr(appmod.requests, "get", lambda *a, **k: R())
+    appmod.FOUND.clear()
+    assert appmod.discover_clients("kosong.example.org") == []
+
+
+def test_client_list_pakai_hasil_temuan(monkeypatch):
+    import app as appmod
+    monkeypatch.setattr(appmod, "discover_clients", lambda h: ["TEMUAN"])
+    assert "TEMUAN" in appmod.client_list("ptmakmurjaya.com")
+    assert appmod.client_list("ptmakmurjaya.com", "ISIAN")[0] == "ISIAN"
+
+
+REAL_DISCOVER = None
+
+
+@pytest.fixture(autouse=True)
+def _tanpa_pencarian_client(monkeypatch, request):
+    """Tes lama tidak boleh ikut menjalankan pencarian client lewat jaringan."""
+    import app as appmod
+    global REAL_DISCOVER
+    REAL_DISCOVER = REAL_DISCOVER or appmod.discover_clients
+    appmod.FOUND.clear()
+    if "temuan" not in request.node.name and "client_palsu" not in request.node.name:
+        monkeypatch.setattr(appmod, "discover_clients", lambda h: [])
