@@ -552,4 +552,31 @@ def test_client_temuan_dari_id_dan_secret_di_chunk(monkeypatch):
         def close(s): pass
     monkeypatch.setattr(appmod.requests, "get", lambda url, **kw: R(pages.get(url)))
     appmod.FOUND.clear()
-    assert appmod.discover_clients("erp.contoh.id") == [b64.b64encode(b"myid123:mysecret9").decode()]
+    assert [appmod.resolve_client(v) for v in appmod.discover_clients("erp.contoh.id")] == [b64.b64encode(b"myid123:mysecret9").decode()]
+
+
+def test_client_bulanan_dihitung_saat_dipakai(monkeypatch):
+    import base64 as b64
+    import datetime as dtm
+    import app as appmod
+    js = 'r=btoa(`abc12345abc12345:${(0,m.default)().utcOffset(420).format("MMYY")}SECRET1234`),o=1'
+    assert appmod._scan(js) == [("mmyy", "abc12345abc12345", "SECRET1234", 7)]
+    class FakeDT(dtm.datetime):
+        @classmethod
+        def utcnow(cls): return cls(2026, 12, 15, 14, 0, 0)
+    monkeypatch.setattr(appmod.dt, "datetime", FakeDT)
+    got = appmod.resolve_client(("mmyy", "abc12345abc12345", "SECRET1234", 7))
+    assert b64.b64decode(got).decode() == "abc12345abc12345:1226SECRET1234"
+    # lewat tengah malam WIB (17:00 UTC) pindah ke bulan berikutnya
+    class FakeDT2(dtm.datetime):
+        @classmethod
+        def utcnow(cls): return cls(2026, 12, 31, 17, 30, 0)
+    monkeypatch.setattr(appmod.dt, "datetime", FakeDT2)
+    assert b64.b64decode(appmod.resolve_client(("mmyy", "i", "S", 7))).decode() == "i:0127S"
+
+
+def test_client_go2_id_secret_dan_bulan_utc():
+    import app as appmod
+    js = ('n=(0,x.L2)(),r=(0,x.i$)(),o=a.encode("".concat(n,":").concat((0,m.default)().utc().format("MMYY")).concat(r)),'
+          'L2:()=>localStorage.getItem("onpremise-client-id")||"myid1234",i$:()=>localStorage.getItem("onpremise-client-secret")||"sec9999999"')
+    assert appmod._scan(js) == [("mmyy", "myid1234", "sec9999999", 0)]

@@ -242,12 +242,27 @@ _CHUNK_ID = re.compile(r"\.e\((\d{2,6})\)")
 _CHUNK_MAP = re.compile(r"(\d{2,6}):\"([0-9a-f]{16,24})\"")
 
 
+# Web Zahir Online merangkai client saat login: base64("<id>:" + bulan&tahun(MMYY, WIB) + "<secret>"), jadi berganti tiap bulan.
+_MMYY = re.compile(r"""btoa\(`([\w-]{8,64}):\$\{[^}`]*?\.format\(["']MMYY["']\)\}([^`$]{4,40})`\)""")
+
+
+def resolve_client(v):
+    """Nilai siap kirim. Entri berpola bulanan dihitung dari waktu sekarang setiap dipakai."""
+    if isinstance(v, tuple):
+        now = dt.datetime.utcnow() + dt.timedelta(hours=v[3])
+        return base64.b64encode(f"{v[1]}:{now:%m%y}{v[2]}".encode()).decode()
+    return v
+
+
 def _scan(text):
-    """Cari client di satu file js: nilai base64 siap pakai, atau id dan secret terpisah (dirangkai jadi base64 id:secret)."""
-    out = [v for v in _CLIENT.findall(text) if _client_like(v)]
+    """Cari client di satu file js: pola bulanan, nilai base64 siap pakai, atau id dan secret terpisah."""
+    out = [("mmyy", m.group(1), m.group(2), 7) for m in _MMYY.finditer(text)]       # id dan secret tertulis langsung (WIB)
+    out += [v for v in _CLIENT.findall(text) if _client_like(v)]
     i, k = _ID.search(text), _SECRET.search(text)
     if i and k and ":" not in i.group(1):
-        out.append(base64.b64encode(f"{i.group(1)}:{k.group(1)}".encode()).decode())
+        if re.search(r"""\.utc\(\)\s*\.format\(["']MMYY["']\)""", text): out.append(("mmyy", i.group(1), k.group(1), 0))   # bulan&tahun UTC
+        elif re.search(r"""utcOffset\(420\)\s*\.format\(["']MMYY["']\)""", text): out.append(("mmyy", i.group(1), k.group(1), 7))
+        else: out.append(base64.b64encode(f"{i.group(1)}:{k.group(1)}".encode()).decode())
     return out
 
 
@@ -303,7 +318,7 @@ def client_list(host, given=""):
     generic = [c for c in (GO_CLIENT_B64, core.CLIENT_B64) if c] if is_listed(host) else []
     out = [given] if given else []
     if own: out.append(own)
-    if not given and not own: out += discover_clients(name)      # khusus server ini, lebih mungkin cocok
+    if not given and not own: out += [resolve_client(v) for v in discover_clients(name)]   # khusus server ini, lebih mungkin cocok
     out += generic if not own else []
     out = list(dict.fromkeys(out))
     if not out:
