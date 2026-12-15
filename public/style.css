@@ -97,6 +97,9 @@ h2{margin:0;font-size:15px}
 .guide p{margin:0}
 .guide summary{cursor:pointer;font-weight:700;color:var(--p);padding:4px 0}
 .guide h2+p{margin:0}
+.adv summary{cursor:pointer;color:var(--p);font-size:13px;font-weight:700}
+.adv[open] summary{margin-bottom:8px}
+.adv .muted{margin-top:6px}
 .faq{margin:0}.faq dt{font-weight:800}.faq dd{margin:0 0 10px}
 @media print{aside,.bar,.noprint,#toast{display:none!important}.card{box-shadow:none;padding:0}body{background:#fff}}
 input[type=file]{padding:7px 10px}

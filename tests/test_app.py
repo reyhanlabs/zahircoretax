@@ -256,7 +256,7 @@ def test_pembeli_nik_di_file_impor():
 
 def test_pesan_login_menyebut_client_dan_alamat(client, monkeypatch):
     def salah(*a, **k): raise ValueError("bukan json")
-    monkeypatch.setattr(web, "client_list", lambda host: ["x"])
+    monkeypatch.setattr(web, "client_list", lambda host, given="": ["x"])
     monkeypatch.setattr(core, "login", salah)
     r = client.post("/api/login", json={"server": "go.zahirerp.com", "email": "a@b.co", "password": "x"})
     msg = r.get_json()["error"]
@@ -430,3 +430,23 @@ def test_read_clients():
     env = {"ZAHIR_CLIENT_B64": "umum", "ZAHIR_CLIENT_DEMO_ZAHIRERP_COM": "lama", "ZAHIR_CLIENT_GO_ZAHIRERP_COM": "go",
            "ZAHIR_CLIENTS": "demo.zahirerp.com=YWJj==\r\nhttps://ERP.nama-klien.com:8443/ = ZGVm= ; rusak,kosong.com=\n"}
     assert web.read_clients(env) == {"demo.zahirerp.com": "YWJj==", "go.zahirerp.com": "go", "erp.nama-klien.com": "ZGVm="}
+
+
+def test_user_client_header(monkeypatch):
+    monkeypatch.setattr(web, "ALLOWED", ["zahirerp.com"]); monkeypatch.setattr(web, "CLIENTS", {})
+    monkeypatch.setattr(web, "GO_CLIENT_B64", ""); monkeypatch.setattr(core, "CLIENT_B64", "UkFIQVNJQQ==")
+    ip = {"erp.klien.co.id": "93.184.216.34", "dalam.klien.co.id": "10.0.0.5", "meta.klien.co.id": "169.254.169.254"}
+    monkeypatch.setattr(web.socket, "getaddrinfo", lambda name, port: [(2, 1, 6, "", (ip[name], 0))])
+    sent = []
+    def login(email, pw, base, client, slug=""):
+        sent.append(client); raise RuntimeError("Login gagal (HTTP 401): {}")
+    monkeypatch.setattr(core, "login", login)
+    c = web.app.test_client()
+    def go(server, client=""):
+        return c.post("/api/login", json={"server": server, "email": "a@b.co", "password": "x", "client": client}).get_json()["error"]
+    assert "Isi Client header" in go("erp.klien.co.id") and sent == []           # tanpa isian: tidak ada yang dikirim
+    go("erp.klien.co.id", "client: S0xJRU4xMjM0"); assert sent == ["S0xJRU4xMjM0"]  # hanya isian user
+    sent.clear(); go("demo.zahirerp.com", "S0xJRU4xMjM0"); assert sent == ["S0xJRU4xMjM0", "UkFIQVNJQQ=="]
+    for bad in ("dalam.klien.co.id", "meta.klien.co.id"):
+        assert "jaringan internal" in go(bad, "S0xJRU4xMjM0")
+    assert "tidak valid" in go("demo.zahirerp.com", "abc def\r\nX: 1")

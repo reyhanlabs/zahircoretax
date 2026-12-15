@@ -219,7 +219,7 @@ const GUIDE = [
     <dt>Daftar faktur kosong</dt><dd>Cek periode dan pilihan Status export.</dd>
     <dt>Data di Zahir sudah diubah tetapi belum berubah di sini</dt><dd>Klik Tampilkan untuk menarik data terbaru.</dd>
     <dt>Sesi berakhir atau token ditolak</dt><dd>Login ulang.</dd>
-    <dt>Email atau password salah</dt><dd>Cek nama server. Untuk server ERP, isi juga Nama database.</dd></dl>`],
+    <dt>Email atau password salah</dt><dd>Cek nama server. Untuk server ERP, isi juga Nama database. Bila server klien memakai client sendiri, isi <b>Client header</b> di halaman login (nilai header <b>client</b> pada request <b>me</b> di web ERP mereka: F12, tab Network).</dd></dl>`],
   ["perhatian", "Hal yang perlu diperhatikan", "", `<ul>
     <li>Pengaturan, koreksi, dan riwayat export tersimpan <b>di browser ini saja</b>. Pengguna atau komputer lain tidak melihatnya, jadi hati-hati export ganda.</li>
     <li>Menghapus data browser ikut menghapus semuanya.</li>
@@ -462,6 +462,10 @@ function unitNames() {
   for (const d of S.data ? S.data.detail : []) { const n = String(d["Satuan Zahir"] || "").trim(); if (n) m.set(n.toLowerCase(), n); }
   return [...m].sort((a, b) => a[0].localeCompare(b[0]));
 }
+// client header isian user disimpan per server
+const clientKey = () => "client:" + $("server").value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
+function loadClient() { $("client").value = store.get(clientKey(), ""); $("adv").open = !!$("client").value; }
+
 // kode yang dipakai bila tidak diatur manual (hasil hitungan server pada data yang sedang tampil)
 function autoUnit(key) {
   if (S.settings.unit_map[key] || !S.data) return "";
@@ -615,8 +619,8 @@ $("coQ").addEventListener("input", renderCompanies);
 document.addEventListener("input", e => { if (e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
 window.addEventListener("beforeunload", e => { if (S.dirty) e.preventDefault(); });
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
-  const r = await api("/api/login", {server:$("server").value, slug:$("loginSlug").value, email:$("email").value, password:$("password").value});
-  store.set("server", $("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); await enter(r);
+  const r = await api("/api/login", {server:$("server").value, client:$("client").value.trim(), slug:$("loginSlug").value, email:$("email").value, password:$("password").value});
+  store.set("server", $("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); store.set(clientKey(), $("client").value.trim()); await enter(r);
 }); });
 $("btnDemo").addEventListener("click", e => run(e.target, async () => enter(await api("/api/demo", {}))));
 $("manualForm").addEventListener("submit", e => { e.preventDefault(); run(null, () => openCompany($("manualSlug").value.trim().toLowerCase())); });
@@ -683,7 +687,7 @@ document.addEventListener("submit", e => {
   S.d1 = iso(new Date(t.getFullYear(), t.getMonth(), 1)); S.d2 = iso(new Date(t.getFullYear(), t.getMonth() + 1, 0));
   try {
     S.cfg = await api("/api/config");
-    $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", ""); $("loginSlug").value = store.get("loginSlug", "");
+    $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", ""); $("loginSlug").value = store.get("loginSlug", ""); loadClient(); $("server").addEventListener("change", loadClient);
     $("btnDemo").hidden = !S.cfg.demo;
     await restore();
   } catch (e) { toast("Server aplikasi tidak bisa dihubungi: " + e.message, true); }

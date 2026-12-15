@@ -4,6 +4,7 @@ import datetime as dt
 import gzip
 import hashlib
 import ipaddress
+import socket
 import os
 import re
 import time
@@ -65,6 +66,21 @@ def _any_error(ex):
     return jsonify(error=msg), code
 
 
+def is_listed(host):
+    name = host.split(":")[0].lower()
+    return any(name == s or name.endswith("." + s) for s in ALLOWED)
+
+
+def public_only(name):
+    """Tolak nama yang mengarah ke jaringan internal (localhost, LAN, metadata cloud, dll)."""
+    try:
+        found = {a[4][0].split("%")[0] for a in socket.getaddrinfo(name, None)}
+    except (OSError, UnicodeError):
+        raise ApiError(f"Server {name} tidak ditemukan. Periksa penulisannya.")
+    if not found or not all(ipaddress.ip_address(a).is_global for a in found):
+        raise ApiError(f"Server {name} mengarah ke jaringan internal, tidak bisa diakses dari versi web.")
+
+
 def server_of(raw):
     """Validasi alamat server dari browser -> (protocol, host)."""
     proto, host = core.parse_server(raw)
@@ -77,9 +93,8 @@ def server_of(raw):
         ipaddress.ip_address(name); raise ApiError("Alamat IP tidak diizinkan di versi web. Gunakan aplikasi desktop.")
     except ValueError:
         pass
-    if name in ("localhost",) or not any(name == s or name.endswith("." + s) for s in ALLOWED):
-        raise ApiError(f"Server {name} tidak ada di daftar yang diizinkan ({', '.join(ALLOWED)}). "
-                       "Tambahkan lewat env ALLOWED_SERVERS di Vercel.")
+    if not is_listed(host):
+        public_only(name)                             # domain di luar daftar: wajib mengarah ke alamat publik
     if proto != "https":
         raise ApiError("Versi web hanya mendukung server HTTPS.")
     return proto, host
@@ -182,10 +197,23 @@ def companies_full(tok, proto, host, clients, me=None):
     return rows, ("" if rows else note or "; ".join(notes[:3]))
 
 
-def client_list(host):
+def client_of(b):
+    """Client header isian user (opsional). Hanya karakter token: tidak boleh ada spasi atau baris baru."""
+    value = re.sub(r"^client\s*:\s*", "", str(b.get("client") or "").strip(), flags=re.I)
+    if value and not re.fullmatch(r"[A-Za-z0-9+/=_-]{8,500}", value):
+        raise ApiError("Client header tidak valid. Salin nilainya saja, tanpa spasi.")
+    return value
+
+
+def client_list(host, given=""):
+    """Urutan client yang dicoba. Client bawaan dari env TIDAK dikirim ke domain di luar ALLOWED_SERVERS."""
     own = CLIENTS.get(host.split(":")[0].lower())
-    out = [own] if own else [c for c in dict.fromkeys([GO_CLIENT_B64, core.CLIENT_B64]) if c]
-    if not out: raise ApiError("Server belum dikonfigurasi: isi env ZAHIR_CLIENT_B64 (lihat README).", 500)
+    preset = [own] if own else [c for c in (GO_CLIENT_B64, core.CLIENT_B64) if c] if is_listed(host) else []
+    out = list(dict.fromkeys(([given] if given else []) + preset))
+    if not out:
+        if not is_listed(host):
+            raise ApiError(f"Server {host} belum dikenal aplikasi. Isi Client header di halaman login.")
+        raise ApiError("Server belum dikonfigurasi: isi env ZAHIR_CLIENT_B64 (lihat README).", 500)
     return out
 
 
@@ -224,11 +252,12 @@ def is_demo(b):
     return DEMO_ON and request.headers.get("Authorization") == "Bearer " + demo.TOKEN and b.get("slug") == demo.SLUG
 
 
-def client_note(host):
+def client_note(host, given=""):
     """Beri tahu apakah client khusus server ini terbaca (nilainya tidak pernah ditampilkan)."""
     name = host.split(":")[0].lower()
+    if given: return " Client header isian Anda sudah dicoba."
     return f" Client khusus {name}: " + ("terpakai." if CLIENTS.get(name) else
-                                         "BELUM terbaca (tambahkan di env ZAHIR_CLIENTS), memakai client bawaan.")
+                                         "BELUM terbaca (isi Client header di halaman login, atau env ZAHIR_CLIENTS).")
 
 
 def login_error(failures, note=""):
@@ -251,10 +280,11 @@ def login():
     base = f"{proto}://{host}"
     slug = str(b.get("slug") or "").strip().lower()
     if slug and not re.fullmatch(r"[\w.-]{3,120}", slug): raise ApiError("Nama database tidak valid.")
-    tries = client_list(host)
+    given = client_of(b)
+    tries = client_list(host, given)
     tok = me = used = None
     failures = []
-    note = client_note(host)
+    note = client_note(host, given)
     for client in tries:                              # semua client dicoba sebelum menyerah
         try:
             tok, me = core.login(email, pw, base, client, slug)
@@ -281,7 +311,7 @@ def companies():
     tok = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
     if not tok: raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
     proto, host = server_of(b.get("server"))
-    cos, note = companies_full(tok, proto, host, client_list(host))
+    cos, note = companies_full(tok, proto, host, client_list(host, client_of(b)))
     return jsonify(companies=cos, note=note)
 
 

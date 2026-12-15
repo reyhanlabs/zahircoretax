@@ -23,6 +23,9 @@
     <form class="box" id="loginForm">
       <div><h1>Masuk</h1><div class="muted">Gunakan akun Zahir ERP Anda.</div></div>
       <label class="f">Server<input id="server" autocomplete="url"></label>
+      <details class="adv" id="adv"><summary>Client header (opsional)</summary>
+        <label class="f">Client header<input id="client" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+        <div class="muted">Isi hanya bila login di server ini ditolak. Diingat di browser ini per server.</div></details>
       <label class="f">Nama database (opsional, untuk server ERP)<input id="loginSlug" placeholder="namadata.zahironline.com"></label>
       <label class="f">Email<input id="email" type="email" autocomplete="username" required></label>
       <label class="f">Kata sandi<input id="password" type="password" autocomplete="current-password" required></label>

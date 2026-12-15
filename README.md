@@ -17,13 +17,14 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 1. Buat repo GitHub **private**, push folder ini.
 2. Vercel → Add New Project → pilih repo.
 3. Isi Environment Variables: `ZAHIR_CLIENT_B64`, `ZAHIR_GO_CLIENT_B64` (bila perlu), `DEMO_MODE=0` untuk produksi.
-4. Server klien dengan client sendiri: isi satu env `ZAHIR_CLIENTS`, satu baris per server, lalu redeploy.
+4. Server klien dengan client sendiri: user bisa mengisi **Client header** di halaman login (tanpa env, tanpa redeploy).
+   Bila ingin diisi terpusat, pakai satu env `ZAHIR_CLIENTS`, satu baris per server, lalu redeploy.
 
        demo.zahirerp.com=<client header server itu>
        erp.nama-klien.com=<client header server itu>
 
-   Domain selain `zahironline.com` dan `zahirerp.com` juga harus ada di `ALLOWED_SERVERS` (tulis domain bawaan juga), contoh
-   `ALLOWED_SERVERS=zahironline.com,zahirerp.com,nama-klien.com`. Server harus HTTPS, memakai nama domain, dan bisa diakses dari internet.
+   Domain di luar `ALLOWED_SERVERS` bisa dipakai bila user mengisi Client header (atau host-nya ada di `ZAHIR_CLIENTS`);
+   client bawaan dari env tidak pernah dikirim ke sana. Server harus HTTPS, memakai nama domain, dan beralamat publik.
 5. Pemakaian komersial memerlukan paket Pro; paket Hobby hanya untuk non-komersial.
 
 ## Struktur
