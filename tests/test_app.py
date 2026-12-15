@@ -446,7 +446,7 @@ def test_user_client_header(monkeypatch):
     c = web.app.test_client()
     def go(server, client=""):
         return c.post("/api/login", json={"server": server, "email": "a@b.co", "password": "x", "client": client}).get_json()["error"]
-    assert "Isi Client header" in go("erp.klien.co.id") and sent == []           # tanpa isian: tidak ada yang dikirim
+    assert "tidak ditemukan otomatis" in go("erp.klien.co.id") and sent == []           # tanpa isian: tidak ada yang dikirim
     go("erp.klien.co.id", "client: S0xJRU4xMjM0"); assert sent == ["S0xJRU4xMjM0"]  # hanya isian user
     sent.clear(); go("demo.zahirerp.com", "S0xJRU4xMjM0"); assert sent == ["S0xJRU4xMjM0", "UkFIQVNJQQ=="]
     for bad in ("dalam.klien.co.id", "meta.klien.co.id"):

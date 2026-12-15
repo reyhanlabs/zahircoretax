@@ -322,7 +322,7 @@ def client_list(host, given=""):
     out += generic if not own else []
     out = list(dict.fromkeys(out))
     if not out:
-        raise ApiError(f"Client untuk {host} tidak ditemukan otomatis. Isi Client header di halaman login (opsional di bagian lanjutan).")
+        raise ApiError(f"Client untuk {host} tidak ditemukan otomatis. Pastikan alamat server benar, atau hubungi pengembang aplikasi dengan menyebut nama servernya.")
     return out
 
 
@@ -367,7 +367,7 @@ def client_note(host, given=""):
     if given: return " Client header isian Anda sudah dicoba."
     if CLIENTS.get(name): return f" Client khusus {name}: terpakai."
     hit = FOUND.get(name)
-    return f" Client dibaca otomatis dari {name}." if hit and hit[1] else f" Client khusus {name}: tidak ditemukan (isi Client header di halaman login, atau env ZAHIR_CLIENTS)."
+    return f" Client dibaca otomatis dari {name}." if hit and hit[1] else f" Client khusus {name}: tidak ditemukan otomatis (bisa diisi lewat env ZAHIR_CLIENTS oleh pengelola aplikasi)."
 
 
 def login_error(failures, note=""):

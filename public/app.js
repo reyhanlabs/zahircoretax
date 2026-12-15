@@ -114,7 +114,7 @@ function renderCompanies() {
   sel.innerHTML = `<option value="">Semua status (${S.companies.length})</option>` + statuses.map(x =>
     `<option value="${esc(x)}">${esc(x)} (${S.companies.filter(c => (c.status || "(tanpa status)") === x).length})</option>`).join("");
   sel.value = statuses.includes(keep) ? keep : "";
-  sel.hidden = statuses.length < 2;                                   // satu status saja: filter tidak berguna
+  sel.hidden = false;                                                  // selalu tampil, walau hanya ada satu status
   const list = S.companies.filter(c => (c.name + " " + c.slug).toLowerCase().includes(q) && (!sel.value || (c.status || "(tanpa status)") === sel.value));
   $("coCount").textContent = list.length + (list.length === S.companies.length ? " perusahaan" : ` dari ${S.companies.length} perusahaan`);
   $("coBody").innerHTML = list.map(c => `<tr><td><strong>${esc(c.name)}</strong><div class="muted">${esc(c.slug)}</div></td>
@@ -280,7 +280,7 @@ const GUIDE = [
       <li><b>Koreksi</b>: isian di Cek &amp; Lengkapi (data pembeli, kode transaksi, jenis/kode/satuan barang).</li>
       <li><b>Riwayat export</b> (50 terakhir) dan penanda faktur yang sudah diexport.</li>
       <li><b>Nomor faktur pajak</b> hasil impor dari Coretax.</li>
-      <li>Di halaman login: alamat server, email, slug, dan Client header, supaya tidak mengetik ulang. <b>Kata sandi tidak pernah disimpan.</b></li>
+      <li>Di halaman login: alamat server (beserta daftar server yang pernah dipakai) dan email, supaya tidak mengetik ulang. <b>Kata sandi tidak pernah disimpan.</b></li>
       <li>Pilihan baris per halaman.</li>
     </ul>
     <p><b>Tetap ada</b> setelah refresh, <b>Keluar</b>, tutup browser, dan ganti perusahaan. Setiap perusahaan punya simpanan sendiri, jadi tidak tercampur.</p>
@@ -306,7 +306,7 @@ const GUIDE = [
     <dt>Daftar faktur kosong</dt><dd>Cek periode dan pilihan Status export.</dd>
     <dt>Data di Zahir sudah diubah tetapi belum berubah di sini</dt><dd>Klik Tampilkan untuk menarik data terbaru.</dd>
     <dt>Sesi berakhir atau token ditolak</dt><dd>Login ulang.</dd>
-    <dt>Email atau password salah</dt><dd>Cek nama server. Untuk server ERP, isi juga Nama database. Aplikasi membaca client otomatis dari web server itu. Bila tetap ditolak, isi <b>Client header</b> di halaman login (nilai header <b>client</b> pada request <b>me</b> di web ERP mereka: F12, tab Network).</dd></dl>`],
+    <dt>Email atau password salah</dt><dd>Cek nama server, email, dan kata sandi. Aplikasi membaca kunci akses (client) otomatis dari web server itu. Bila tetap ditolak padahal akun benar, hubungi pengembang aplikasi dengan menyebut nama servernya.</dd></dl>`],
   ["perhatian", "Hal yang perlu diperhatikan", "", `<ul>
     <li>Pengaturan, koreksi, dan riwayat export tersimpan <b>di browser ini saja</b>. Pengguna atau komputer lain tidak melihatnya, jadi hati-hati export ganda.</li>
     <li>Menghapus data browser ikut menghapus semuanya.</li>
@@ -631,11 +631,8 @@ function unitNames() {
   for (const d of S.data ? S.data.detail : []) { const n = String(d["Satuan Zahir"] || "").trim(); if (n) m.set(n.toLowerCase(), n); }
   return [...m].sort((a, b) => a[0].localeCompare(b[0]));
 }
-// client header isian user disimpan per server
-const clientKey = () => "client:" + $("server").value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
-function loadClient() { $("client").value = store.get(clientKey(), ""); $("adv").open = !!$("client").value; showAdv(false); }
-// isian client dan nama database disembunyikan; muncul bila sudah pernah diisi atau login gagal
-function showAdv(force) { $("advAll").hidden = !(force || $("client").value || $("loginSlug").value); }
+// sisa isian lama (client header / nama database) dari versi sebelumnya dibersihkan: client kini dibaca otomatis
+try { Object.keys(localStorage).filter(k => k.startsWith("zec_client:") || k === "zec_loginSlug").forEach(k => localStorage.removeItem(k)); } catch {}
 
 // kode yang dipakai bila tidak diatur manual (hasil hitungan server pada data yang sedang tampil)
 function autoUnit(key) {
@@ -837,10 +834,8 @@ document.addEventListener("input", e => { if (e.target.id !== "q") return; S.q =
 document.addEventListener("input", e => { if (e.target.id !== "per" && e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
 window.addEventListener("beforeunload", e => { if (S.dirty) e.preventDefault(); });
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
-  let r;
-  try { r = await api("/api/login", {server:$("server").value, client:$("client").value.trim(), slug:$("loginSlug").value, email:$("email").value, password:$("password").value}); }
-  catch (err) { showAdv(true); throw err; }
-  store.set("server", $("server").value); rememberServer($("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); store.set(clientKey(), $("client").value.trim()); await enter(r);
+  const r = await api("/api/login", {server:$("server").value, email:$("email").value, password:$("password").value});
+  store.set("server", $("server").value); rememberServer($("server").value); store.set("email", $("email").value); await enter(r);
 }); });
 $("btnDemo").addEventListener("click", e => run(e.target, async () => enter(await api("/api/demo", {}))));
 $("manualForm").addEventListener("submit", e => { e.preventDefault(); run(null, () => openCompany($("manualSlug").value.trim().toLowerCase())); });
@@ -914,7 +909,7 @@ document.addEventListener("submit", e => {
   try {
     S.cfg = await api("/api/config");
     S.per = store.get("per", 100) === 200 ? 200 : 100;
-    $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", ""); $("loginSlug").value = store.get("loginSlug", ""); loadClient(); $("server").addEventListener("change", loadClient);
+    $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", "");
     $("btnDemo").hidden = !S.cfg.demo;
     await restore();
   } catch (e) { toast("Server aplikasi tidak bisa dihubungi: " + e.message, true); }
