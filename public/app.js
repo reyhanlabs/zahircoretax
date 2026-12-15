@@ -264,6 +264,33 @@ const GUIDE = [
     <li>Bila kolom tidak dikenali, pilih kolom <b>Referensi</b> dan <b>Nomor Faktur Pajak</b>.</li></ol>
     <ul><li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
+  ["simpan", "Penyimpanan data", "", `<p>Aplikasi ini <b>tidak punya database sendiri</b> dan <b>tidak pernah mengubah data di Zahir</b>. Data faktur hanya dibaca (SELECT), lalu diolah di layar Anda.</p>
+    <h3>Yang disimpan di browser Anda</h3>
+    <p>Disimpan per perusahaan, di browser dan komputer yang dipakai:</p>
+    <ul>
+      <li><b>Default &amp; Mapping</b>: NPWP penjual, TKU, kode, tarif PPN, cara hitung diskon, mapping satuan.</li>
+      <li><b>Koreksi</b>: isian di Cek &amp; Lengkapi (data pembeli, kode transaksi, jenis/kode/satuan barang).</li>
+      <li><b>Riwayat export</b> (50 terakhir) dan penanda faktur yang sudah diexport.</li>
+      <li><b>Nomor faktur pajak</b> hasil impor dari Coretax.</li>
+      <li>Di halaman login: alamat server, email, slug, dan Client header, supaya tidak mengetik ulang. <b>Kata sandi tidak pernah disimpan.</b></li>
+      <li>Pilihan baris per halaman.</li>
+    </ul>
+    <p><b>Tetap ada</b> setelah refresh, <b>Keluar</b>, tutup browser, dan ganti perusahaan. Setiap perusahaan punya simpanan sendiri, jadi tidak tercampur.</p>
+    <h3>Yang hanya ada selama sesi</h3>
+    <ul>
+      <li><b>Token login</b>: hilang saat tab ditutup atau Anda klik <b>Keluar</b>. Setelah itu login lagi.</li>
+      <li><b>Daftar faktur yang ditarik</b> dan centang pilihan: hilang saat Keluar atau refresh, tarik lagi lewat <b>Tampilkan</b>.</li>
+      <li><b>Simulasi Upload</b>: hilang saat refresh atau Keluar. Simpan file XML-nya bila perlu.</li>
+      <li>Di server aplikasi, data faktur hanya singgah di memori sekitar 3 menit supaya penarikan ulang lebih cepat. Tidak ditulis ke disk.</li>
+    </ul>
+    <h3>Kapan data bisa hilang</h3>
+    <ul>
+      <li>Anda menghapus data browser (riwayat, cookie, "data situs").</li>
+      <li>Memakai jendela <b>penyamaran/incognito</b>: semuanya hilang saat jendela ditutup.</li>
+      <li>Berpindah browser atau komputer: isian tidak ikut, harus diisi lagi.</li>
+      <li>Tombol <b>Hapus koreksi</b>: hanya menghapus koreksi faktur/barang itu.</li>
+    </ul>
+    <div class="note"><b>Konsekuensinya:</b> pengaturan tidak otomatis dibagi ke pengguna lain, walaupun perusahaannya sama. Setiap orang atau komputer mengisi Default &amp; Mapping sendiri. Komputer bersama sebaiknya tidak dipakai menyimpan data perusahaan: bersihkan data situs setelah selesai.</div>`],
   ["kendala", "Kendala yang sering muncul", "", `<dl class="faq">
     <dt>NPWP penjual belum 16 digit</dt><dd>Isi di Default &amp; Mapping, lalu klik Simpan pengaturan.</dd>
     <dt>Baris tanpa PPN di Zahir</dt><dd>Pilih perlakuannya di Default &amp; Mapping.</dd>
