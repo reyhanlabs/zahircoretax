@@ -263,3 +263,11 @@ dialog#ask::backdrop{background:rgba(20,34,56,.55)}
 .filepick label.btn{cursor:pointer;margin:0}
 .filepick span{overflow-wrap:anywhere}
 .filepick label.btn{flex:none;height:36px;padding:0 14px;display:inline-flex;align-items:center;font-size:13px;font-weight:600}
+/* latar atom */
+html{background:var(--bg)}
+body{background:transparent}
+canvas.atoms{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+canvas.atoms.fixed{position:fixed;z-index:-1}
+#login .hero{position:relative;overflow:hidden}
+#login .hero>*:not(canvas){position:relative;z-index:1}
+@media print{canvas.atoms{display:none}}
