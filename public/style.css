@@ -225,3 +225,4 @@ dialog#ask::backdrop{background:rgba(20,34,56,.55)}
 .review-view .listfoot{padding-top:4px}
 }
 @media screen and (max-width:600px){.lines td input,.lines td select{max-width:65%}.lines td:nth-child(1){min-width:0}}
+.listfoot .alert{color:#B42318;font-weight:700;background:#FEF3F2;border:1px solid #FDA29B;border-radius:4px;padding:3px 8px}
