@@ -11,7 +11,7 @@ const store = {
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
 
-const S = {tab:{}, page:{}, cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
+const S = {tab:{}, page:{}, per:100, cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
   settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
@@ -243,6 +243,7 @@ function showTab(name) {
 function paginate(root, prefix) {
   const phone = innerWidth <= 600, rowsPer = phone ? 4 : Math.min(10, Math.max(6, Math.floor((innerHeight - 360) / 50)));
   const groups = [...root.querySelectorAll("tbody")].filter(b => phone || !b.closest(".guide")).map(b => [b, rowsPer, b.closest("table")])
+    .map(([box, size, table]) => [box, box.closest(".scroller") && !phone ? S.per : size, table.closest(".scroller") || table])
     .concat([...root.querySelectorAll("[data-pager]")].map(b => [b, +b.dataset.pager, b]));
   groups.forEach(([box, size, after], n) => {
     const items = [...box.children];
@@ -255,7 +256,8 @@ function paginate(root, prefix) {
       nav.innerHTML = `<span class="muted">${p * size + 1}–${Math.min((p + 1) * size, items.length)} dari ${items.length}</span>
         <button type="button" class="btn o s" ${p ? "" : "disabled"}>‹ Sebelumnya</button><span class="muted">Hal ${p + 1}/${last + 1}</span><button type="button" class="btn o s" ${p < last ? "" : "disabled"}>Berikutnya ›</button>`;
       const [prev, next] = nav.querySelectorAll("button");
-      prev.onclick = () => draw(p - 1); next.onclick = () => draw(p + 1);
+      const turn = to => { draw(to); if (after.classList.contains("scroller")) after.scrollTop = 0; };
+      prev.onclick = () => turn(p - 1); next.onclick = () => turn(p + 1);
     };
     box.reveal = el => draw(Math.floor(items.findIndex(x => x.contains(el)) / size));
     draw(S.page[key] || 0);
@@ -280,21 +282,21 @@ const VIEWS = {
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
     const ready = chosen().filter(f => !f.issues.length).length;
     const n = chosen().length;
-    return `<div class="stack"><form class="card row" id="filter">
+    return `<div class="stack list-view"><form class="card row" id="filter">
       ${field("Dari tanggal", input("d1", S.f1 || S.d1, 'type="date" required'))}
       ${field("Sampai tanggal", input("d2", S.f2 || S.d2, 'type="date" required'))}
       ${field("Status export", select("show", [["pending","Belum diexport"],["done","Sudah diexport"],["all","Semua"]], S.show))}
       <button class="btn b">Tampilkan</button></form>
       ${notes()}
-      <div class="card"><div class="between"><div><h1>Faktur Penjualan</h1>
+      <div class="card list"><div class="between"><div><h1>Faktur Penjualan</h1>
           ${S.data ? `<div class="muted">Periode ${dmy(S.d1)} s/d ${dmy(S.d2)} · ${rows.length} faktur</div>` : ""}</div>
-        ${S.data ? `<div class="row"><button class="btn o" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
+        ${S.data ? `<div class="row"><label class="per">Baris per halaman <select id="per">${options([["100","100"],["200","200"]], String(S.per))}</select></label><button class="btn o" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
           <button class="btn" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
       ${!S.data ? `<p class="muted">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted">Tidak ada faktur untuk periode dan status export ini.</p>`
-        : table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
+        : `<div class="scroller">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
         rows.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
           `<div><button class="link" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button><div class="muted nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</div></div>`,
-          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `<p class="muted">Terpilih ${n} faktur: ${ready} siap diexport, ${n - ready} perlu dilengkapi.</p>`}</div></div>`;
+          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `</div><p class="muted">Terpilih ${n} faktur: ${ready} siap diexport, ${n - ready} perlu dilengkapi.</p>`}</div></div>`;
   }],
 
   review: ["Cek & Lengkapi", () => {
@@ -515,11 +517,15 @@ function autoUnit(key) {
   return d ? ` (${d["Nama Satuan Ukur"]}${d["Nama Satuan Ukur"] === "UM.0033" ? " Lainnya" : ""})` : "";
 }
 
+const toTop = () => { window.scrollTo(0, 0); document.querySelector("#app .main").scrollTo(0, 0); };
+
 function go(view) {
+  const at = view === S.view ? $("view").querySelector(".scroller")?.scrollTop : 0;
   S.view = view; S.dirty = false;
   $("title").textContent = VIEWS[view][0];
   $("view").innerHTML = VIEWS[view][1]();
   paginate($("view"), view);
+  if (at) $("view").querySelector(".scroller")?.scrollTo(0, at);
   for (const b of $("nav").children) {
     b.setAttribute("aria-current", b.dataset.view === view ? "page" : "false");
     if (b.dataset.view === view) $("nav").scrollLeft = b.offsetLeft - 16;      // di HP menu digeser ke samping
@@ -570,8 +576,8 @@ document.addEventListener("click", e => {
   if (d.act === "switch") { if (leave()) { screen("companies"); remember(); } return; }
   if (d.open) return run(b, () => openCompany(d.open));
   if (d.fix) return fix(d.fix);
-  if (d.view) { if (leave()) { S.back = ""; go(d.view); window.scrollTo(0, 0); } return; }
-  if (d.go) { if (leave()) { S.current = d.go; go("review"); window.scrollTo(0, 0); } return; }
+  if (d.view) { if (leave()) { S.back = ""; go(d.view); toTop(); } return; }
+  if (d.go) { if (leave()) { S.current = d.go; go("review"); toTop(); } return; }
   if (d.edit) { S.back = ""; S.sel.add(d.edit); S.current = d.edit; return go("review"); }
   if (d.forget !== undefined) {
     if (!confirm(`Hapus koreksi untuk "${d.forget}"? Jenis, kode, dan satuan kembali ke default.`)) return;
@@ -594,7 +600,7 @@ document.addEventListener("click", e => {
   if (b.id === "toSim" || b.id === "simFromApp") return run(b, async () => {
     const ids = chosen().filter(f => !f.issues.length).map(f => f.id);
     const xml = await (await api("/api/export/xml", payload({ids}), true)).text();
-    await simImport(`Faktur_Keluaran_${S.d1}_${S.d2}.xml`, xml); window.scrollTo(0, 0);
+    await simImport(`Faktur_Keluaran_${S.d1}_${S.d2}.xml`, xml); toTop();
   });
   if (b.id === "simUpload") { S.sim.signing = true; return go("sim"); }
   if (b.id === "simCancel") { S.sim.signing = false; return go("sim"); }
@@ -644,6 +650,7 @@ document.addEventListener("change", e => {
   if (t.id === "d1") { S.f1 = t.value; return; }
   if (t.id === "d2") { S.f2 = t.value; return; }
   if (t.id === "show") { S.show = t.value; return go("data"); }
+  if (t.id === "per") { S.per = +t.value; store.set("per", S.per); S.page = {}; go("data"); return $("view").querySelector(".scroller")?.scrollTo(0, 0); }
   if (t.id === "pick") { if (!leave()) { t.value = S.current; return; } S.current = t.value; return go("review"); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
@@ -710,7 +717,7 @@ document.addEventListener("submit", e => {
     await load(true);
     S.dirty = false;
     const left = S.data.faktur.find(x => x.id === f.id)?.issues || [];
-    if (btn?.id === "next") { S.back = ""; go("export"); window.scrollTo(0, 0); toast("Tersimpan."); }
+    if (btn?.id === "next") { S.back = ""; go("export"); toTop(); toast("Tersimpan."); }
     else if (S.back === "data" && !left.length) { S.back = ""; go("data"); toast("Tersimpan, faktur siap diexport."); }
     else { go("review"); toast(left.length ? "Tersimpan. Masih ada yang perlu dilengkapi." : "Tersimpan."); }
   });
@@ -737,6 +744,7 @@ document.addEventListener("submit", e => {
   S.d1 = iso(new Date(t.getFullYear(), t.getMonth(), 1)); S.d2 = iso(new Date(t.getFullYear(), t.getMonth() + 1, 0));
   try {
     S.cfg = await api("/api/config");
+    S.per = store.get("per", 100) === 200 ? 200 : 100;
     $("server").value = store.get("server", S.cfg.default_server); $("email").value = store.get("email", ""); $("loginSlug").value = store.get("loginSlug", ""); loadClient(); $("server").addEventListener("change", loadClient);
     $("btnDemo").hidden = !S.cfg.demo;
     await restore();
