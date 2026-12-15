@@ -21,8 +21,8 @@ function toast(msg, err) {
   const t = $("toast"); t.textContent = msg; t.className = err ? "err" : ""; t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, err ? 9000 : 3500);
 }
-async function api(path, body, raw) {
-  const r = await fetch(path, {method: body ? "POST" : "GET",
+async function api(path, body, raw, signal) {
+  const r = await fetch(path, {signal, method: body ? "POST" : "GET",
     headers: {"Content-Type":"application/json", Authorization:"Bearer " + S.token}, body: body && JSON.stringify(body)});
   if (!r.ok) {
     let m = r.status === 504 ? "Server terlalu lama menjawab. Persempit periodenya lalu coba lagi."
@@ -137,9 +137,9 @@ function logout() {
 }
 
 /* ---------- data ---------- */
-async function load(keep, fresh) {
-  let data = await api("/api/preview", payload({fresh}));
-  if (moveBuyerEdits(data.faktur)) data = {...await api("/api/preview", payload({})), seconds:data.seconds};
+async function load(keep, fresh, signal) {
+  let data = await api("/api/preview", payload({fresh}), false, signal);
+  if (moveBuyerEdits(data.faktur)) data = {...await api("/api/preview", payload({}), false, signal), seconds:data.seconds};
   const old = S.sel;
   S.data = data; S.xml = null;
   S.sel = new Set(data.faktur.filter(f => keep ? old.has(f.id) : !exported(f)).map(f => f.id));
@@ -154,6 +154,22 @@ function moveBuyerEdits(faktur) {
   }
   if (moved) { store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_customers", S.custEdits); }
   return moved;
+}
+// penanda tunggu saat menarik data: lamanya berjalan, tombol batal, dan batas waktu
+const LOAD_LIMIT = 75;                                  // server memutus di 60 detik; lebih dari ini berarti jawabannya hilang
+function showWaiting(stop) {
+  const box = document.createElement("div"), start = Date.now();
+  box.className = "note loading"; box.setAttribute("role", "status");
+  box.innerHTML = `<span class="spin" aria-hidden="true"></span><span></span><button type="button" class="btn o s">Batalkan</button>`;
+  box.querySelector("button").onclick = () => stop.abort("batal");
+  const draw = () => {
+    const sec = Math.round((Date.now() - start) / 1000);
+    box.children[1].textContent = `Menarik data dari Zahir… ${sec} detik.` + (sec >= 15 ? " Penarikan pertama atau periode panjang bisa lebih lama. Jangan muat ulang halaman." : "");
+    if (sec >= LOAD_LIMIT) stop.abort("lama");
+  };
+  draw(); $("filter").after(box);
+  const timer = setInterval(draw, 1000);
+  return {end() { clearInterval(timer); box.remove(); }};
 }
 const chosen = () => S.data ? S.data.faktur.filter(f => S.sel.has(f.id)) : [];
 const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU penjual"], [/^NPWP\/NIK/, "NPWP/NIK pembeli"], [/ID TKU pembeli/, "ID TKU pembeli"],
@@ -708,7 +724,13 @@ document.addEventListener("submit", e => {
   const btn = e.submitter;
   if (id === "filter") run(btn, async () => {
     const old = [S.d1, S.d2]; S.d1 = $("d1").value; S.d2 = $("d2").value;
-    try { await load(false, true); } catch (err) { [S.d1, S.d2] = old; throw err; }     // data lama tetap cocok dengan periodenya
+    const stop = new AbortController(), wait = showWaiting(stop);
+    try { await load(false, true, stop.signal); }
+    catch (err) {
+      [S.d1, S.d2] = old;                                              // data lama tetap cocok dengan periodenya
+      if (!stop.signal.aborted) throw err;
+      throw new Error(stop.signal.reason === "batal" ? "Penarikan data dibatalkan." : `Tidak ada jawaban dalam ${LOAD_LIMIT} detik. Coba lagi, atau persempit periodenya.`);
+    } finally { wait.end(); }
     S.f1 = S.f2 = ""; go("data"); toast(`Data ditarik dalam ${money(S.data.seconds)} detik.`);
   });
   if (id === "invoice") run(btn, async () => {

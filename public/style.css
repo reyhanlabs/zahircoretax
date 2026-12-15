@@ -189,3 +189,7 @@ dialog#ask::backdrop{background:rgba(20,34,56,.55)}
 #ask p{margin:8px 0 18px;line-height:1.6;color:var(--s);overflow-wrap:anywhere}
 .ask-actions{display:flex;justify-content:flex-end;gap:10px}
 .btn.danger{background:#B3261E;border-color:#B3261E}
+/* menunggu data */
+.loading{display:flex;gap:12px;align-items:center}.loading span:nth-child(2){flex:1}
+.spin{width:18px;height:18px;flex:none;border-radius:50%;border:3px solid var(--l);border-top-color:var(--p);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
