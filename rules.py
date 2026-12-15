@@ -199,8 +199,8 @@ def issues(r, lines, seller, discount_unset, untaxed=0):
     kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
     if kind in ("TIN", "National ID"):
         if len(number) != 16 or set(number) == {"0"}: w.append("NPWP/NIK pembeli belum 16 digit")
-    elif not str(r.get("Nomor Dokumen") or "").strip() and set(number) != {"0"}:   # nol semua = pembeli tanpa identitas (bawaan)
-        w.append("NPWP/NIK kosong: isi NPWP, atau nomor dokumen identitas lain")
+    elif not str(r.get("Nomor Dokumen") or "").strip():   # NPWP/TKU sudah nol otomatis, tetapi Coretax tetap minta nomor dokumennya
+        w.append("Pembeli tanpa NPWP: isi Nomor dokumen (NIK, paspor, atau identitas lain)")
     if len(digits(r.get("ID TKU Pembeli"))) != 22: w.append("ID TKU pembeli belum 22 digit")
     elif kind == "TIN" and len(number) == 16 and not digits(r.get("ID TKU Pembeli")).startswith(number):
         w.append("ID TKU pembeli harus diawali NPWP pembeli")

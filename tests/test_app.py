@@ -53,8 +53,9 @@ def test_kode_01_tanpa_dpp_nilai_lain(client):
 
 
 def test_npwp_kosong_lalu_dilengkapi(client):
-    kosong = preview(client)["faktur"][2]            # tanpa NPWP: otomatis nol, tidak ditahan
-    assert kosong["issues"] == [] and kosong["NPWP/NIK Pembeli"] == "0" * 16 and kosong["ID TKU Pembeli"] == "0" * 22
+    kosong = preview(client)["faktur"][2]            # tanpa NPWP: NPWP/TKU nol otomatis, nomor dokumen tetap wajib
+    assert kosong["NPWP/NIK Pembeli"] == "0" * 16 and kosong["ID TKU Pembeli"] == "0" * 22
+    assert any("Nomor dokumen" in i for i in kosong["issues"])
     fixed = preview(client, invoice_edits={"demo-2026-11-3": {"npwp": "0011223344556000", "idtype": "TIN", "tku": "0011223344556000000000"}})
     assert fixed["faktur"][2]["issues"] == []
 

@@ -72,6 +72,8 @@ const nsfpOf = f => S.nsfp[String(f.Referensi || "").trim().toLowerCase()];
 const exported = f => S.done.has(f.id) || !!nsfpOf(f);
 const labelOf = h => h.startsWith("<") ? "" : h;                 // judul kolom, dipakai di layar HP
 const notes = () => S.data && S.data.notes.length ? `<div class="note">${S.data.notes.map(esc).join("<br>")}</div>` : "";
+const tblAll = (...a) => `<div class="scroller all">${table(...a)}</div>`;
+const tbl = (...a) => `<div class="scroller all box">${table(...a)}</div>`;   // tabel dengan batas tinggi, semua baris tampil
 const table = (heads, rows, foot) => `<table><thead><tr>${heads.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${
   rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" class="muted">Belum ada data.</td></tr>`
   }</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${c === "" ? "" : esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
@@ -320,7 +322,7 @@ function showTab(name) {
 }
 function paginate(root, prefix) {
   const phone = innerWidth <= 600, rowsPer = phone ? 4 : Math.min(10, Math.max(6, Math.floor((innerHeight - 360) / 50)));
-  const groups = [...root.querySelectorAll("tbody")].filter(b => phone || !b.closest(".guide")).map(b => [b, rowsPer, b.closest("table")])
+  const groups = [...root.querySelectorAll("tbody")].filter(b => !b.closest(".all") && (phone || !b.closest(".guide"))).map(b => [b, rowsPer, b.closest("table")])
     .map(([box, size, table]) => [box, box.closest(".scroller") && !phone ? S.per : size, table.closest(".scroller") || table])
     .concat([...root.querySelectorAll("[data-pager]")].map(b => [b, +b.dataset.pager, b]));
   groups.forEach(([box, size, after], n) => {
@@ -443,7 +445,7 @@ const VIEWS = {
         <div class="scroller lines">${table([["Nama barang/jasa"],["Jenis"],["Kode"],["Satuan Coretax"],["Qty","r"],["Harga (Rp)","r"],["Diskon","r"],["DPP","r"],["DPP nilai lain","r"],["PPN","r"]],
           lines.map((d, i) => lineRow(d, i)))}</div>
         <div class="listfoot">${[["Total DPP", f.dpp], ["Total DPP nilai lain", f.other], ["Total PPN", f.ppn]].map(([n, v]) => `<span>${n} <b>${money(v)}</b></span>`).join("")}
-          ${(S.settings.dpp_lain_codes || []).includes(trx) ? `<span class="warn" title="DPP nilai lain = 11/12 × DPP">PPN ${money(S.settings.vat_rate)}% × DPP nilai lain (efektif ${money(Math.round(S.settings.vat_rate * 11 / 12 * 100) / 100)}%)</span>` : ""}</div></div>`]])}
+          ${(S.settings.dpp_lain_codes || []).includes(trx) ? `<span class="warn">PPN ${money(S.settings.vat_rate)}% × DPP nilai lain (11/12 × DPP), efektif ${money(Math.round(S.settings.vat_rate * 11 / 12 * 100) / 100)}%)</span>` : ""}</div></div>`]])}
       <div class="actions"><button type="button" class="btn d" id="reset">Hapus koreksi</button><span class="grow"></span>
         <button class="btn">Simpan</button><button class="btn b" id="next">Simpan &amp; ke Generate XML ›</button></div></form></div>`;
   }],
@@ -455,16 +457,16 @@ const VIEWS = {
     const xml = S.xml ? (S.xml.length > 30000 ? S.xml.slice(0, 30000) + "\n… (preview dipotong, file unduhan tetap lengkap)" : S.xml) : "";
     const head = [["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"]];
     const cells = f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn)];
-    return `<div class="stack">${notes()}<div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
+    return `<div class="stack export-view">${notes()}<div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
       <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
       <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn b" id="toSim" ${off}>Coba di Simulasi ›</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
         <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
       <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data, lalu Upload Faktur. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
       ${tabs("export", [
-        ...(ready.length ? [["siap", `Faktur yang diexport (${ready.length})`, `<div class="card">${table(head, ready.map(cells))}</div>`]] : []),
-        ...(bad.length ? [["belum", `Belum lengkap (${bad.length})`, `<div class="card stack"><div class="note">${bad.length} faktur belum lengkap dan <b>tidak ikut</b> diexport.</div>
-          ${table([["Faktur"],["Pelanggan"],["Status"],["","r"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f), fixButton(f)]))}</div>`]] : []),
-        ...(S.xml ? [["xml", "Preview XML", `<div class="card"><pre>${esc(xml)}</pre></div>`]] : [])])}</div>`;
+        ...(ready.length ? [["siap", `Faktur yang diexport (${ready.length})`, `<div class="card list"><div class="scroller all">${table(head, ready.map(cells))}</div></div>`]] : []),
+        ...(bad.length ? [["belum", `Belum lengkap (${bad.length})`, `<div class="card list"><div class="note issues">${bad.length} faktur belum lengkap dan <b>tidak ikut</b> diexport.</div>
+          <div class="scroller all">${table([["Faktur"],["Pelanggan"],["Status"],["","r"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f), fixButton(f)]))}</div></div>`]] : []),
+        ...(S.xml ? [["xml", "Preview XML", `<div class="card list"><div class="scroller all"><pre>${esc(xml)}</pre></div></div>`]] : [])])}</div>`;
   }],
 
   sim: ["Simulasi Upload", () => simView()],
@@ -494,7 +496,7 @@ const VIEWS = {
     } else body = table([["No. faktur"],["Nomor faktur pajak"],["Pelanggan"],["Kode"],["DPP (Rp)","r"],["DPP nilai lain","r"],["PPN (Rp)","r"]],
       all.map(f => [esc(f.Referensi), esc(nsfpOf(f)?.nsfp || "-"), esc(f["Nama Pembeli"]), esc(f["Kode Transaksi"]), money(f.dpp), money(f.other), money(f.ppn)]),
       ["Total","","","", money(sum(all,"dpp")), money(sum(all,"other")), money(sum(all,"ppn"))]);
-    return `<div class="stack">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : S.report === "nsfp" && !S.data ? "Nomor yang tersimpan di browser ini" : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div>${body}</div></div>`;
+    return `<div class="stack report-view">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : S.report === "nsfp" && !S.data ? "Nomor yang tersimpan di browser ini" : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div><div class="scroller all">${body}</div></div></div>`;
   }],
 
   defaults: ["Default & Mapping", () => {
@@ -520,11 +522,11 @@ const VIEWS = {
       ["satuan", `Mapping satuan (${units.length})`, 
       `<form class="card stack" id="units"><h1>Mapping satuan</h1>
         <div class="muted">Satuan di Zahir → kode satuan Coretax. Berlaku untuk semua faktur.</div>
-        ${table([["Satuan di Zahir"],["Kode satuan Coretax"]], units.map(([key, name]) => [esc(name),
+        ${tbl([["Satuan di Zahir"],["Kode satuan Coretax"]], units.map(([key, name]) => [esc(name),
           `<select data-unit="${esc(key)}" aria-label="Kode Coretax untuk ${esc(name)}">${options([["", "Otomatis" + autoUnit(key)], ...UNITS.map(([c, n]) => [c, `${c} ${n}`])], s.unit_map[key] || "")}</select>`]))}
         ${units.length ? ""
           : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Transaksi dulu, lalu kembali ke sini."}</div>`}</form>`],
-      ["koreksi", `Koreksi barang/jasa (${fixes.length})`, `<div class="card stack"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${table([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
+      ["koreksi", `Koreksi barang/jasa (${fixes.length})`, `<div class="card stack"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${tbl([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
         fixes.map(([k, v]) => [esc(k.startsWith("line:") ? v.name || "(baris tanpa nama)" : k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>`]])}
       <div class="actions"><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
   }]
@@ -584,23 +586,23 @@ function simView() {
   const picked = list.filter(i => sim.pick.has(i.id)), drafts = picked.filter(i => i.status === "draft");
   const open = list.find(i => i.id === sim.open);
   const ready = chosen().filter(x => !x.issues.length).length;
-  return `<div class="stack">
+  return `<div class="stack export-view">
     <div class="note"><b>SIMULASI.</b> Ini latihan di dalam aplikasi, bukan Coretax. Tidak ada data yang dikirim ke DJP, dan nomor berawalan <b>SIM-</b> bukan nomor faktur pajak.</div>
     ${tabs("sim", [["impor", "1. Impor &amp; Monitoring", `<div class="card stack"><h1>Impor Data</h1>
       <div class="row">${field("File XML faktur keluaran", `<input type="file" id="simFile" accept=".xml,text/xml,application/xml">`)}
         <button class="btn b" id="simFromApp" ${ready ? "" : "disabled"}>Pakai faktur terpilih (${ready})</button></div></div>
     ${f ? `<div class="card stack"><h1>Monitoring XML</h1>
       <div>${esc(f.name)} · ${esc(f.at)} · <span class="badge ${f.ok ? "ok" : "bad"}">${f.ok ? "Faktur dibuat" : "Validasi gagal"}</span></div>
-      ${problems.length ? `<div class="muted">Seluruh file ditolak. Perbaiki datanya, buat XML ulang, lalu impor lagi.</div>${table([["Faktur"],["Kesalahan"]], problems.map(([a, b]) => [esc(a), esc(b)]))}
+      ${problems.length ? `<div class="muted">Seluruh file ditolak. Perbaiki datanya, buat XML ulang, lalu impor lagi.</div>${tbl([["Faktur"],["Kesalahan"]], problems.map(([a, b]) => [esc(a), esc(b)]))}
         <div><button class="btn o s" data-view="review">Ke Cek &amp; Lengkapi</button></div>` : ""}
       ${warns.length ? `<div class="note scroll"><b>Peringatan:</b><br>${warns.map(esc).join("<br>")}</div>` : ""}</div>` : ""}`],
-    ["pk", `2. Pajak Keluaran (${list.length})`, `<div class="card stack"><div class="between"><h1>Pajak Keluaran</h1>
+    ["pk", `2. Pajak Keluaran (${list.length})`, `<div class="card list stack"><div class="between"><h1>Pajak Keluaran</h1>
         <div class="row"><button class="btn o" id="simDelete" ${drafts.length ? "" : "disabled"}>Hapus draft (${drafts.length})</button>
           <button class="btn" id="simUpload" ${drafts.length ? "" : "disabled"}>Upload Faktur (${drafts.length})</button></div></div>
       ${sim.signing && drafts.length ? `<div class="note stack"><div><b>Tanda tangan elektronik (simulasi)</b> untuk ${drafts.length} faktur, PPN Rp${money(sum(drafts, "ppn"))}.<br>
           Di Coretax Anda diminta sertifikat elektronik atau kode otorisasi DJP. Di sini tidak perlu, jadi jangan ketik passphrase Coretax.</div>
           <div class="row"><button class="btn" id="simSign">Konfirmasi Tanda Tangan</button><button class="btn o" id="simCancel">Batal</button></div></div>` : ""}
-      ${list.length ? table([[`<input type="checkbox" id="simAll" aria-label="Pilih semua" title="Pilih semua" ${picked.length === list.length ? "checked" : ""}>`],["Referensi"],["Pembeli"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["Nomor"],["","r"]],
+      ${list.length ? tblAll([[`<input type="checkbox" id="simAll" aria-label="Pilih semua" title="Pilih semua" ${picked.length === list.length ? "checked" : ""}>`],["Referensi"],["Pembeli"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["Nomor"],["","r"]],
         list.map(i => [`<input type="checkbox" data-sim="${i.id}" aria-label="Pilih ${esc(i.ref)}" ${sim.pick.has(i.id) ? "checked" : ""}>`,
           esc(i.ref), esc(i.name), money(i.dpp), money(i.ppn), `<span class="badge ${SIM_STATUS[i.status][0]}">${SIM_STATUS[i.status][1]}</span>`,
           esc(i.serial || "-"), `<button class="btn o s" data-simopen="${i.id}">Lihat</button>`]))
@@ -609,7 +611,7 @@ function simView() {
     ${open ? `<div class="card stack" id="simDetail"><div class="between"><h2>Detail ${esc(open.ref)}</h2><button class="btn o s" id="simClose">Tutup</button></div>
       <dl class="nums">${[["Tanggal", dmy(open.date)], ["Kode transaksi", open.trx], ["Pembeli", open.name], [open.doc, open.number], ["Alamat", open.address]]
         .map(([n, v]) => `<div><dt>${esc(n)}</dt><dd>${esc(v || "-")}</dd></div>`).join("")}</dl>
-      ${table([["Barang/Jasa"],["Satuan"],["Qty","r"],["Harga","r"],["DPP","r"],["DPP nilai lain","r"],["PPN","r"]],
+      ${tbl([["Barang/Jasa"],["Satuan"],["Qty","r"],["Harga","r"],["DPP","r"],["DPP nilai lain","r"],["PPN","r"]],
         open.items.map(x => [esc(x.Name), esc(x.Unit), money(+x.Qty), money(+x.Price), money(+x.TaxBase), money(+x.OtherTaxBase), money(+x.VAT)]))}</div>` : ""}`]])}
     <p class="muted">Lolos di simulasi belum tentu diterima Coretax: NPWP/NIK terdaftar, status PKP, NITKU, dan sertifikat elektronik hanya bisa diperiksa DJP. Daftar simulasi hilang bila halaman dimuat ulang.</p></div>`;
 }

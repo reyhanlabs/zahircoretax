@@ -226,3 +226,31 @@ dialog#ask::backdrop{background:rgba(20,34,56,.55)}
 }
 @media screen and (max-width:600px){.lines td input,.lines td select{max-width:65%}.lines td:nth-child(1){min-width:0}}
 .listfoot .alert{color:#B42318;font-weight:700;background:#FEF3F2;border:1px solid #FDA29B;border-radius:4px;padding:3px 8px}
+/* Generate XML: semua faktur tampil, hanya daftarnya yang digulir */
+.all.scroller{overflow:auto}
+.export-view .card.list>.note{flex:none}
+@media screen and (min-width:761px){
+#view .export-view{height:calc(100vh - 81px);min-height:430px;gap:8px}
+.export-view>*,.export-view>form>*{flex:none}
+.export-view>.card{padding:10px 16px;gap:8px}
+.export-view>.card h1{font-size:18px}
+.export-view .nums{margin:0}
+.export-view>.panel:not([data-off]){flex:1;min-height:0;display:flex;flex-direction:column}
+.export-view .panel>.card.list{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:6px 14px;gap:6px}
+.export-view .scroller.all{flex:1;min-height:0}
+.export-view .all th,.export-view .all td{padding:4px 8px}
+}
+/* Laporan: judul dan pilihan tetap, isi laporan yang digulir */
+@media screen and (min-width:761px){
+#view .report-view{height:calc(100vh - 81px);min-height:430px;gap:8px}
+.report-view>*{flex:none}
+.report-view>.card{padding:10px 16px}
+.report-view>#reportBody{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}
+.report-view>#reportBody h1{font-size:18px}
+.report-view #reportBody>.scroller.all{flex:1;min-height:0}
+.report-view .all th,.report-view .all td{padding:4px 8px}
+}
+@media print{#view .export-view,#view .report-view{height:auto!important}.scroller.all{overflow:visible!important;max-height:none!important}#app,#app .main{height:auto!important;overflow:visible!important}}
+@media screen{.scroller.all.box{max-height:max(260px,calc(100vh - 340px))}}
+@media print{.scroller.all.box{max-height:none}}
+.export-view #simDetail{flex:none;max-height:42%;overflow:auto}
