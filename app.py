@@ -239,7 +239,7 @@ def _grab(url, host, limit):
 _ID = re.compile(r"""client-id["']\s*\)\s*\|\|\s*["']([^"']{4,120})["']""")
 _SECRET = re.compile(r"""client-secret["']\s*\)\s*\|\|\s*["']([^"']{4,120})["']""")
 _CHUNK_ID = re.compile(r"\.e\((\d{2,6})\)")
-_CHUNK_MAP = re.compile(r"(\d{2,6}):\"([0-9a-f]{16})\"")
+_CHUNK_MAP = re.compile(r"(\d{2,6}):\"([0-9a-f]{16,24})\"")
 
 
 def _scan(text):
@@ -286,7 +286,7 @@ def discover_clients(host):
                 try: return _scan(_grab(f"{root}{cid}.{hashes[cid]}.chunk.js", host, 6_000_000))
                 except Exception: return []
             with ThreadPoolExecutor(8) as pool:
-                for got in pool.map(one, wanted[:60]):
+                for got in pool.map(one, wanted[:80]):
                     found += got
     except Exception:                       # apa pun yang salah: cukup anggap tidak ketemu
         pass
