@@ -135,7 +135,10 @@ label.f small{font-size:12px;font-weight:400;line-height:1.45}
 .guide-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 .guide-head .note{flex:1 1 320px}
 /* Layar komputer: sidebar diam, hanya area isi yang bergulir */
-.per{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700;color:var(--s)}.per select{width:auto}
+.per{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700;color:var(--s);white-space:nowrap}
+.per select{width:76px;height:32px;padding:0 6px;font-size:14px;font-weight:400;color:var(--t)}
+.find{flex:1 1 200px;width:auto;min-width:0;height:32px}
+.list .between .btn.s{height:32px}
 @media screen and (min-width:761px){
 #app{flex-wrap:nowrap;height:100vh;min-height:0;overflow:hidden}
 aside{position:static;height:auto;align-self:stretch;flex:none}
@@ -177,10 +180,10 @@ aside>nav{position:sticky;top:0;z-index:5;background:var(--side);padding:6px 8px
 .list-view>.card.list{padding:8px 14px}
 .list .between{margin-bottom:4px}
 .list td{padding:3px 8px}.list th{padding:6px 8px}
-.list .btn.s,.listfoot .btn.s{height:28px}
+.list td .btn.s,.listfoot .btn.s{height:28px}
 .list-view input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
 }
-@media screen and (max-width:600px){.filterbar label.f{flex:1 1 100%;justify-content:space-between}.filterbar input,.filterbar select{width:62%}}
+@media screen and (max-width:600px){.find{flex-basis:100%}#filter label.f{flex:1 1 100%;justify-content:space-between}.filterbar input,.filterbar select{width:62%}}
 /* dialog konfirmasi */
 dialog#ask{border:0;border-radius:10px;padding:0;width:min(420px,calc(100vw - 32px));color:var(--t);box-shadow:0 18px 50px rgba(0,0,0,.3)}
 dialog#ask::backdrop{background:rgba(20,34,56,.55)}

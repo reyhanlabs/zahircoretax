@@ -11,7 +11,7 @@ const store = {
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
 
-const S = {tab:{}, page:{}, per:100, guide:"pakai", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
+const S = {tab:{}, page:{}, per:100, guide:"pakai", q:"", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
   settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
@@ -121,7 +121,7 @@ async function openCompany(slug) {
   const c = S.companies.find(x => x.slug === slug);
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", sim:null, xml:null, tab:{}, page:{}, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
-    nsfp:store.get(slug + "_nsfp", {}), pick:null, custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
+    nsfp:store.get(slug + "_nsfp", {}), pick:null, q:"", custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   S.settings.discount_mode ||= "persen";
   // daftar "sudah diexport" disimpan terpisah: riwayat dibatasi 50 unduhan, tandanya tidak boleh ikut hilang
   S.done = new Set([...store.get(slug + "_exported", []), ...S.history.flatMap(h => h.rows.map(r => r.id))]);
@@ -180,6 +180,30 @@ const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
 const status = f => nsfpOf(f) ? `<span class="badge info" title="Nomor faktur pajak ${esc(nsfpOf(f).nsfp)}">Sudah ada NSFP</span>`
   : f.issues.length ? `<span class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}</span>${f.issues.length > 1 ? `<span class="muted">+${f.issues.length - 1} lagi</span>` : ""}</span>`
   : `<span class="badge ${exported(f) ? "info" : "ok"}">${exported(f) ? "Sudah diexport" : "Siap"}</span>`;
+// pencarian di Pilih Transaksi: semua kata harus ada (nomor, pelanggan, tanggal, NPWP, nilai, status, atau nama barang/jasa)
+let goodsOf = [null, null];                                       // nama barang per faktur, dihitung sekali per data
+function found(rows) {
+  const words = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return rows;
+  if (goodsOf[0] !== S.data) {
+    goodsOf = [S.data, new Map()];
+    for (const d of S.data.detail) goodsOf[1].set(d.Baris, `${goodsOf[1].get(d.Baris) || ""} ${d["Nama Barang Jasa"] || ""}`);
+  }
+  return rows.filter(f => {
+    const [m, d, y] = String(f["Tanggal Faktur"]).split("/");
+    const text = [f.Referensi, f["Nama Pembeli"], `${d}/${m}/${y}`, f["NPWP/NIK Pembeli"], money(f.dpp), money(f.ppn), f.dpp, f.ppn, nsfpOf(f)?.nsfp,
+      f.issues.length ? "perlu dilengkapi " + f.issues.join(" ") : exported(f) ? "sudah diexport" : "siap", goodsOf[1].get(f.BARIS)].join(" ").toLowerCase();
+    return words.every(w => text.includes(w));
+  });
+}
+// gambar ulang daftarnya saja, supaya kotak pencarian tidak kehilangan kursor
+function search() {
+  const next = document.createElement("div"); next.innerHTML = VIEWS.data[1]();
+  for (const part of [".count", ".listbody", ".listfoot"]) $("view").querySelector(part).replaceWith(next.querySelector(part));
+  delete S.page["data:0"];
+  paginate($("view"), "data");
+  $("view").querySelector(".scroller")?.scrollTo(0, 0);
+}
 const fixButton = f => f.issues.length && !nsfpOf(f) ? `<button class="btn o s" data-fix="${esc(f.id)}" aria-label="Lengkapi faktur ${esc(f.Referensi)}">Lengkapi</button>` : "";
 
 // ---------- panduan pengguna: ubah teks di sini bila tampilan aplikasi berubah ----------
@@ -195,6 +219,7 @@ const GUIDE = [
     <p>Tab <b>Mapping satuan</b> terisi setelah data ditampilkan. Pilihan "Otomatis" memakai kode yang tertulis di dalam kurung.</p>`],
   ["pilih", "1. Pilih transaksi", "data", `<ol>
     <li>Isi <b>Dari tanggal</b> dan <b>Sampai tanggal</b>, lalu klik <b>Tampilkan</b>.</li>
+    <li>Mencari faktur tertentu: ketik di kotak <b>Cari</b> (nomor, pelanggan, barang, tanggal, atau nilai). <b>Pilih hanya hasil ini</b> mengosongkan pilihan faktur lain.</li>
     <li>Centang faktur yang akan diproses. Faktur yang belum pernah diunduh otomatis tercentang.</li>
     <li>Lihat kolom <b>Status</b>. <b>Siap</b> bisa diexport. Label merah berarti ada yang harus dilengkapi.</li></ol>
     <p><b>Status export</b> mengatur daftar yang tampil: Belum diexport, Sudah diexport, atau Semua.</p>`],
@@ -321,22 +346,27 @@ const VIEWS = {
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
     const ready = chosen().filter(f => !f.issues.length).length;
     const n = chosen().length;
+    const shown = S.data ? found(rows) : [];
+    const hidden = n - shown.filter(f => S.sel.has(f.id)).length;    // terpilih tetapi tidak tampil karena pencarian
     return `<div class="stack list-view"><form class="card filterbar" id="filter">
       ${field("Dari tanggal", input("d1", S.f1 || S.d1, 'type="date" required'))}
       ${field("Sampai tanggal", input("d2", S.f2 || S.d2, 'type="date" required'))}
       ${field("Status export", select("show", [["pending","Belum diexport"],["done","Sudah diexport"],["all","Semua"]], S.show))}
       <button class="btn b">Tampilkan</button></form>
       <div class="card list"><div class="between"><div class="count"><h1>Faktur Penjualan</h1>
-          ${S.data ? `<span class="muted" title="Periode ${dmy(S.d1)} s/d ${dmy(S.d2)}">${rows.length} faktur</span>` : ""}</div>
+          ${S.data ? `<span class="muted" title="Periode ${dmy(S.d1)} s/d ${dmy(S.d2)}">${S.q.trim() ? `${shown.length} dari ${rows.length}` : rows.length} faktur</span>` : ""}</div>
+        ${S.data ? `<input type="search" id="q" class="find" value="${esc(S.q)}" placeholder="Cari nomor, pelanggan, barang, tanggal…" aria-label="Cari transaksi" autocomplete="off">` : ""}
         ${S.data ? `<div class="row"><label class="per">Baris per halaman <select id="per">${options([["100","100"],["200","200"]], String(S.per))}</select></label><button class="btn o s" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
           <button class="btn s" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
-      ${!S.data ? `<p class="muted">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted">Tidak ada faktur untuk periode dan status export ini.</p>`
-        : `<div class="scroller">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Tanggal"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
-        rows.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
+      ${!S.data ? `<p class="muted listbody">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted listbody">Tidak ada faktur untuk periode dan status export ini.</p>`
+        : !shown.length ? `<p class="muted listbody">Tidak ada faktur yang cocok dengan "${esc(S.q.trim())}".</p>`
+        : `<div class="scroller listbody">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua yang tampil" ${shown.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Tanggal"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
+        shown.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
           `<button class="link nowrap" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button>`,
           `<span class="nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</span>`,
           esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `</div>`}
       <div class="listfoot">${S.data && rows.length ? `<span class="muted">Terpilih ${n}: ${ready} siap, ${n - ready} perlu dilengkapi.</span>` : ""}
+        ${S.q.trim() && shown.length && (hidden || n !== shown.length) ? `<span>${hidden ? `${hidden} di antaranya di luar hasil pencarian.` : ""} <button type="button" class="link" id="only">Pilih hanya ${shown.length} hasil ini</button></span>` : ""}
         ${S.data && S.data.notes.length ? `<span class="warn">${S.data.notes.map(esc).join(" ")}</span>` : ""}</div></div></div>`;
   }],
 
@@ -629,6 +659,7 @@ document.addEventListener("click", async e => {
     if (!await ask("Hapus koreksi?", `Koreksi untuk "${d.forget}" dihapus. Jenis, kode, dan satuan kembali ke default.`, "Hapus", true)) return;
     return run(b, async () => { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); if (S.data) await load(true); go("defaults"); });
   }
+  if (b.id === "only") { S.sel = new Set([...document.querySelectorAll("[data-sel]")].map(c => c.dataset.sel)); S.xml = null; return go("data"); }
   if (b.id === "print") { document.querySelectorAll("#view details").forEach(x => x.open = true); return window.print(); }
   if (b.id === "reset") {
     if (!await ask("Hapus koreksi faktur?", "Data pembeli (untuk semua faktur pelanggan ini) serta jenis, kode, dan satuan barangnya kembali ke data Zahir.", "Hapus koreksi", true)) return;
@@ -719,6 +750,8 @@ document.addEventListener("change", e => {
 $("coQ").addEventListener("input", () => { delete S.page["co:0"]; renderCompanies(); });
 // isian wajib yang berada di tab tersembunyi: buka tabnya supaya pesan browser terlihat
 document.addEventListener("invalid", e => reveal(e.target), true);
+let typing;
+document.addEventListener("input", e => { if (e.target.id !== "q") return; S.q = e.target.value; clearTimeout(typing); typing = setTimeout(() => S.view === "data" && search(), 200); });
 document.addEventListener("input", e => { if (e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
 window.addEventListener("beforeunload", e => { if (S.dirty) e.preventDefault(); });
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
