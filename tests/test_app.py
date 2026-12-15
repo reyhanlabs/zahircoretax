@@ -532,3 +532,24 @@ def _tanpa_pencarian_client(monkeypatch, request):
     appmod.FOUND.clear()
     if "temuan" not in request.node.name and "client_palsu" not in request.node.name:
         monkeypatch.setattr(appmod, "discover_clients", lambda h: [])
+
+
+def test_client_temuan_dari_id_dan_secret_di_chunk(monkeypatch):
+    import base64 as b64
+    import app as appmod
+    pages = {
+        "https://erp.contoh.id/": '<script defer src="/runtime.aa.js"></script><script defer src="/main.bb.js"></script>',
+        "https://erp.contoh.id/runtime.aa.js": 'x=({20430:"153027e51bd967d4",11111:"aaaaaaaaaaaaaaaa"})[e]+".chunk.js"',
+        "https://erp.contoh.id/main.bb.js": 'Promise.all([t.e(11111),t.e(20430)])',
+        "https://erp.contoh.id/11111.aaaaaaaaaaaaaaaa.chunk.js": 'nothing here',
+        "https://erp.contoh.id/20430.153027e51bd967d4.chunk.js":
+            'a={Ep:()=>localStorage.getItem("onpremise-host"),L2:()=>localStorage.getItem("onpremise-client-id")||"myid123",i$:()=>localStorage.getItem("onpremise-client-secret")||"mysecret9"}',
+    }
+
+    class R:
+        def __init__(s, t): s.status_code, s.t = (200 if t is not None else 404), (t or "")
+        def iter_content(s, n): yield s.t.encode()
+        def close(s): pass
+    monkeypatch.setattr(appmod.requests, "get", lambda url, **kw: R(pages.get(url)))
+    appmod.FOUND.clear()
+    assert appmod.discover_clients("erp.contoh.id") == [b64.b64encode(b"myid123:mysecret9").decode()]

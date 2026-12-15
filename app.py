@@ -236,12 +236,28 @@ def _grab(url, host, limit):
         r.close()
 
 
+_ID = re.compile(r"""client-id["']\s*\)\s*\|\|\s*["']([^"']{4,120})["']""")
+_SECRET = re.compile(r"""client-secret["']\s*\)\s*\|\|\s*["']([^"']{4,120})["']""")
+_CHUNK_ID = re.compile(r"\.e\((\d{2,6})\)")
+_CHUNK_MAP = re.compile(r"(\d{2,6}):\"([0-9a-f]{16})\"")
+
+
+def _scan(text):
+    """Cari client di satu file js: nilai base64 siap pakai, atau id dan secret terpisah (dirangkai jadi base64 id:secret)."""
+    out = [v for v in _CLIENT.findall(text) if _client_like(v)]
+    i, k = _ID.search(text), _SECRET.search(text)
+    if i and k and ":" not in i.group(1):
+        out.append(base64.b64encode(f"{i.group(1)}:{k.group(1)}".encode()).decode())
+    return out
+
+
 def discover_clients(host):
     """Cari nilai header client di halaman dan javascript web server. Hasil bisa kosong."""
+    from concurrent.futures import ThreadPoolExecutor
     now = time.time()
     hit = FOUND.get(host)
     if hit and now < hit[0]: return hit[1]
-    found, deadline = [], now + 20
+    found, deadline = [], now + 22
     try:
         base = f"https://{host}/"
         html = _grab(base, host, 1_000_000)
@@ -250,12 +266,28 @@ def discover_clients(host):
             u = requests.compat.urljoin(base, (m.group(1) or m.group(2)).strip())
             parts = requests.compat.urlparse(u)
             if parts.scheme == "https" and parts.netloc.lower() == host and u not in urls: urls.append(u)
-        # file utama aplikasi biasanya yang bernama main/index/app: dahulukan
-        urls.sort(key=lambda u: 0 if re.search(r"/(main|index|app|chunk-vendors)[^/]*\.js", u, re.I) else 1)
-        found += [v for v in _CLIENT.findall(html) if _client_like(v)]
-        for u in urls[:14]:
+        found += _scan(html)
+        texts = {}
+        for u in urls[:14]:                                   # file utama; chunk-nya dibaca dari peta runtime
             if found or time.time() > deadline: break
-            found += [v for v in _CLIENT.findall(_grab(u, host, 6_000_000)) if _client_like(v)]
+            texts[u] = _grab(u, host, 6_000_000)
+            found += _scan(texts[u])
+        if not found:                                         # aplikasi memecah kode jadi chunk: ikuti daftar chunk di file main
+            hashes = {}
+            for t in texts.values():
+                for cid, h in _CHUNK_MAP.findall(t): hashes[cid] = h
+            wanted = []
+            for t in texts.values():
+                for cid in _CHUNK_ID.findall(t):
+                    if cid in hashes and cid not in wanted: wanted.append(cid)
+            root = base
+            def one(cid):
+                if time.time() > deadline: return []
+                try: return _scan(_grab(f"{root}{cid}.{hashes[cid]}.chunk.js", host, 6_000_000))
+                except Exception: return []
+            with ThreadPoolExecutor(8) as pool:
+                for got in pool.map(one, wanted[:60]):
+                    found += got
     except Exception:                       # apa pun yang salah: cukup anggap tidak ketemu
         pass
     found = list(dict.fromkeys(found))[:3]
