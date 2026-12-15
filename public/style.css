@@ -271,3 +271,11 @@ canvas.atoms.fixed{position:fixed;z-index:-1}
 #login .hero{position:relative;overflow:hidden}
 #login .hero>*:not(canvas){position:relative;z-index:1}
 @media print{canvas.atoms{display:none}}
+/* daftar perusahaan: tampil semua, hanya tabelnya yang scroll */
+@media screen and (min-width:601px){
+  #companies:not([hidden]){display:flex;flex-direction:column;height:100vh}
+  #companies>.center{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;padding-bottom:20px}
+  #companies .card.list{flex:1;min-height:0;display:flex;flex-direction:column}
+  #companies .card.list>.scroller{flex:1;min-height:0;overflow:auto}
+}
+@media (max-width:600px){#companies .scroller.all{max-height:60vh;overflow:auto}}
