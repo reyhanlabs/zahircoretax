@@ -628,7 +628,9 @@ function unitNames() {
 }
 // client header isian user disimpan per server
 const clientKey = () => "client:" + $("server").value.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0];
-function loadClient() { $("client").value = store.get(clientKey(), ""); $("adv").open = !!$("client").value; }
+function loadClient() { $("client").value = store.get(clientKey(), ""); $("adv").open = !!$("client").value; showAdv(false); }
+// isian client dan nama database disembunyikan; muncul bila sudah pernah diisi atau login gagal
+function showAdv(force) { $("advAll").hidden = !(force || $("client").value || $("loginSlug").value); }
 
 // kode yang dipakai bila tidak diatur manual (hasil hitungan server pada data yang sedang tampil)
 function autoUnit(key) {
@@ -803,7 +805,9 @@ document.addEventListener("input", e => { if (e.target.id !== "q") return; S.q =
 document.addEventListener("input", e => { if (e.target.id !== "per" && e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
 window.addEventListener("beforeunload", e => { if (S.dirty) e.preventDefault(); });
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
-  const r = await api("/api/login", {server:$("server").value, client:$("client").value.trim(), slug:$("loginSlug").value, email:$("email").value, password:$("password").value});
+  let r;
+  try { r = await api("/api/login", {server:$("server").value, client:$("client").value.trim(), slug:$("loginSlug").value, email:$("email").value, password:$("password").value}); }
+  catch (err) { showAdv(true); throw err; }
   store.set("server", $("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); store.set(clientKey(), $("client").value.trim()); await enter(r);
 }); });
 $("btnDemo").addEventListener("click", e => run(e.target, async () => enter(await api("/api/demo", {}))));
