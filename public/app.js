@@ -593,8 +593,8 @@ function simView() {
           <span class="${f ? "" : "muted"}">${f ? `<b>${esc(f.name)}</b> (sudah diimpor ${esc(f.at)})` : "Belum ada file dipilih"}</span></div></div>
         <button class="btn b" id="simFromApp" ${ready ? "" : "disabled"}>Pakai faktur terpilih (${ready})</button></div></div>
     ${f ? `<div class="card stack"><h1>Monitoring XML</h1>
-      <div>${esc(f.name)} · ${esc(f.at)} · <span class="badge ${f.ok ? "ok" : "bad"}">${f.ok ? "Faktur dibuat" : "Validasi gagal"}</span></div>
-      ${problems.length ? `<div class="muted">Seluruh file ditolak. Perbaiki datanya, buat XML ulang, lalu impor lagi.</div>${tbl([["Faktur"],["Kesalahan"]], problems.map(([a, b]) => [esc(a), esc(b)]))}
+      ${problems.length ? "" : `<div><span class="badge ok">Faktur dibuat</span></div>`}
+      ${problems.length ? `<div><span class="badge bad">Validasi gagal</span> <span class="muted">Seluruh file ditolak. Perbaiki datanya, buat XML ulang, lalu impor lagi.</span></div>${tbl([["Faktur"],["Kesalahan"]], problems.map(([a, b]) => [esc(a), esc(b)]))}
         <div><button class="btn o s" data-view="review">Ke Cek &amp; Lengkapi</button></div>` : ""}
       ${warns.length ? `<div class="note scroll"><b>Peringatan:</b><br>${warns.map(esc).join("<br>")}</div>` : ""}</div>` : ""}`],
     ["pk", `2. Pajak Keluaran (${list.length})`, `<div class="card list stack"><div class="between"><h1>Pajak Keluaran</h1>
