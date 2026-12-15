@@ -11,7 +11,7 @@ const store = {
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
 
-const S = {tab:{}, page:{}, per:100, cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
+const S = {tab:{}, page:{}, per:100, guide:"pakai", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
   settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
@@ -296,12 +296,25 @@ function reveal(el) {
   for (let x = el; x; x = x.parentElement) if (x.reveal) x.reveal(el);
 }
 
+// satu menu Panduan, dua bagian: cara pakai aplikasi dan keterangan faktur PK
+function guideView() {
+  const pk = S.guide === "pk";
+  const part = (id, label) => `<button type="button" class="btn s ${(id === "pk") === pk ? "b" : "o"}" aria-pressed="${(id === "pk") === pk}" data-view="help" data-guide="${id}">${label}</button>`;
+  const body = pk
+    ? tabs("info", infoCards().map(([id, title, html]) => [id, title, `<div class="card stack"><h2>${title}</h2>${html}</div>`]))
+    : tabs("help", GUIDE.map(([id, title, view, html]) => [id, title, `<div class="card stack"><h2>${title}</h2>${html}
+      ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`]));
+  return `<div class="stack guide">
+    <div class="card stack"><div class="guide-head"><h1>Panduan</h1>${part("pakai", "Cara pakai aplikasi")}${part("pk", "Keterangan Faktur PK")}
+      <div class="note">${pk
+        ? `Ringkasan, bukan salinan dokumen resmi (PER-11/PJ/2025, PMK 131/2024, format XML DJP). Untuk kepastian, lihat <a href="https://pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml" target="_blank" rel="noopener">halaman template DJP</a> atau hubungi Kring Pajak 1500200.`
+        : "Urutan kerja: <b>Pilih Transaksi → Cek &amp; Lengkapi → Generate XML → Simulasi Upload → impor di Coretax</b>."}</div>
+      <button type="button" class="btn o s noprint" id="print">Cetak / PDF</button></div></div>
+    ${body}</div>`;
+}
+
 const VIEWS = {
-  help: ["Panduan", () => `<div class="stack guide">
-    <div class="card stack"><div class="between"><h1>Panduan pengguna</h1><button class="btn o s noprint" id="print">Cetak / PDF</button></div>
-      <div>Urutan kerja: <b>Pilih Transaksi → Cek &amp; Lengkapi → Generate XML → Simulasi Upload → impor di Coretax</b>.</div></div>
-    ${tabs("help", GUIDE.map(([id, title, view, body]) => [id, title, `<div class="card stack"><h2>${title}</h2>${body}
-      ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`]))}</div>`],
+  help: ["Panduan", () => guideView()],
 
   data: ["Pilih Transaksi", () => {
     const rows = S.data ? S.data.faktur.filter(f => S.show === "all" || (S.show === "done") === exported(f)) : [];
@@ -340,7 +353,7 @@ const VIEWS = {
       ${nsfpOf(f) ? `<div class="note good">Nomor faktur pajak: <b>${esc(nsfpOf(f).nsfp)}</b>. Faktur ini sudah ada di Coretax, jangan diimpor lagi.</div>` : ""}
       ${f.issues.length ? `<div class="note"><b>Perlu dilengkapi:</b><br>${f.issues.map(esc).join("<br>")}</div>` : `<div class="note good">Faktur ini sudah lengkap.</div>`}
       <form id="invoice" class="stack">
-      ${tabs("review", [["umum", "Transaksi &amp; Pembeli", `<div class="card stack"><div class="between"><h2>Transaksi</h2><button type="button" class="btn o s" data-view="info">Arti kolom dan kode ›</button></div>
+      ${tabs("review", [["umum", "Transaksi &amp; Pembeli", `<div class="card stack"><div class="between"><h2>Transaksi</h2><button type="button" class="btn o s" data-view="help" data-guide="pk">Arti kolom dan kode ›</button></div>
         <div class="grid">${field("Kode transaksi", select("trx", trxList(), trx))}
           ${field("Keterangan tambahan", select("ket", refList(S.cfg.ket, trx), f["Keterangan Tambahan"]))}
           ${field("Cap fasilitas", select("cap", refList(S.cfg.cap, trx), f["Cap Fasilitas"]))}</div></div>
@@ -386,8 +399,6 @@ const VIEWS = {
   }],
 
   sim: ["Simulasi Upload", () => simView()],
-
-  info: ["Keterangan Faktur PK", () => infoView()],
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
@@ -611,7 +622,7 @@ document.addEventListener("click", async e => {
   if (d.act === "switch") { if (await leave()) { screen("companies"); remember(); } return; }
   if (d.open) return run(b, () => openCompany(d.open));
   if (d.fix) return fix(d.fix);
-  if (d.view) { if (await leave()) { S.back = ""; go(d.view); toTop(); } return; }
+  if (d.view) { if (await leave()) { S.back = ""; if (d.guide) S.guide = d.guide; go(d.view); toTop(); } return; }
   if (d.go) { if (await leave()) { S.current = d.go; go("review"); toTop(); } return; }
   if (d.edit) { S.back = ""; S.sel.add(d.edit); S.current = d.edit; return go("review"); }
   if (d.forget !== undefined) {

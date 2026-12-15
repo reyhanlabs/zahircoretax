@@ -46,7 +46,7 @@ const INFO_ITEM = [
   ["Tarif PPnBM", "STLGRate", "Ya", "Hanya barang mewah. Selain itu 0."],
   ["PPnBM", "STLG", "Ya", "Hanya barang mewah. Selain itu 0."]];
 
-function infoView() {
+function infoCards() {
   const refs = (map, trx) => table([["Kode"], ["Keterangan"]], (map[trx] || []).map(([c, n]) => [esc(c), esc(n)]));
   const fields = rows => table([["Kolom"], ["Elemen XML"], ["Wajib"], ["Cara mengisi"]], rows.map(r => r.map(esc)));
   const cards = [
@@ -68,9 +68,5 @@ function infoView() {
     ["faktur", "Kolom faktur", fields(INFO_HEADER.slice(0, 10))],
     ["pembeli", "Kolom pembeli", fields(INFO_HEADER.slice(10))],
     ["barang", "Kolom barang/jasa", fields(INFO_ITEM)]];
-  return `<div class="stack guide">
-    <div class="card stack"><div class="guide-head"><h1>Keterangan Faktur Pajak Keluaran</h1>
-      <div class="note">Ringkasan, bukan salinan dokumen resmi (PER-11/PJ/2025, PMK 131/2024, format XML DJP). Untuk kepastian, lihat
-        <a href="https://pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml" target="_blank" rel="noopener">halaman template DJP</a> atau hubungi Kring Pajak 1500200.</div><button class="btn o s noprint" id="print">Cetak / PDF</button></div></div>
-    ${tabs("info", cards.map(([id, title, body]) => [id, title, `<div class="card stack"><h2>${title}</h2>${body}</div>`]))}</div>`;
+  return cards;
 }
