@@ -92,6 +92,10 @@ def tidy_buyer(r):
     """Buang titik/strip dari nomor; dokumen selain NPWP/NIK memakai 16 angka nol."""
     if "Negara Pembeli" in r: r["Negara Pembeli"] = str(r["Negara Pembeli"] or "").strip().upper()
     kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
+    if not number and not str(r.get("Nomor Dokumen") or "").strip():   # pembeli tanpa identitas: nol sesuai aturan (NPWP 16, TKU 22)
+        r["Jenis ID Pembeli"], r["NPWP/NIK Pembeli"] = "Other ID", "0" * 16
+        if not digits(r.get("ID TKU Pembeli")): r["ID TKU Pembeli"] = "0" * 22
+        return
     if kind in ("TIN", "National ID"):
         if len(number) in (15, 16): r["NPWP/NIK Pembeli"] = number.zfill(16)
     elif kind and not number:
@@ -195,7 +199,7 @@ def issues(r, lines, seller, discount_unset, untaxed=0):
     kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
     if kind in ("TIN", "National ID"):
         if len(number) != 16 or set(number) == {"0"}: w.append("NPWP/NIK pembeli belum 16 digit")
-    elif not str(r.get("Nomor Dokumen") or "").strip():
+    elif not str(r.get("Nomor Dokumen") or "").strip() and set(number) != {"0"}:   # nol semua = pembeli tanpa identitas (bawaan)
         w.append("NPWP/NIK kosong: isi NPWP, atau nomor dokumen identitas lain")
     if len(digits(r.get("ID TKU Pembeli"))) != 22: w.append("ID TKU pembeli belum 22 digit")
     elif kind == "TIN" and len(number) == 16 and not digits(r.get("ID TKU Pembeli")).startswith(number):

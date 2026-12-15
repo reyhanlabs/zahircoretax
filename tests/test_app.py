@@ -53,7 +53,8 @@ def test_kode_01_tanpa_dpp_nilai_lain(client):
 
 
 def test_npwp_kosong_lalu_dilengkapi(client):
-    assert preview(client)["faktur"][2]["issues"]
+    kosong = preview(client)["faktur"][2]            # tanpa NPWP: otomatis nol, tidak ditahan
+    assert kosong["issues"] == [] and kosong["NPWP/NIK Pembeli"] == "0" * 16 and kosong["ID TKU Pembeli"] == "0" * 22
     fixed = preview(client, invoice_edits={"demo-2026-11-3": {"npwp": "0011223344556000", "idtype": "TIN", "tku": "0011223344556000000000"}})
     assert fixed["faktur"][2]["issues"] == []
 
@@ -70,7 +71,7 @@ def test_export_xml_hanya_yang_dipilih_dan_lengkap(client):
     g = inv[0].find("./ListOfGoodService/GoodService")
     assert (g.findtext("Unit"), g.findtext("OtherTaxBase"), g.findtext("VAT")) == ("UM.0018", "11000000", "1320000")
     assert inv[1].findtext(".//TotalDiscount") == "120000"
-    bad = client.post("/api/export/xml", json=body(ids=["demo-2026-11-3"]), headers=DEMO)
+    bad = client.post("/api/export/xml", json=body(ids=["demo-2026-11-3"], invoice_edits={"demo-2026-11-3": {"name": ""}}), headers=DEMO)
     assert bad.status_code == 400 and "INV-003" in bad.get_json()["error"]
     assert client.post("/api/export/xml", json=body(ids=[]), headers=DEMO).status_code == 400
 
@@ -464,3 +465,12 @@ def test_deskripsi_baris_masuk_ke_nama():
     assert d[2]["Teks Zahir"] == "kolom_lain: abc" and "created_by" not in d[0]["Teks Zahir"]
     _, d = rules.apply([dict(r) for r in fak], [dict(x) for x in det], {**SETTINGS, "line_note": "abaikan"})
     assert d[0]["Nama Barang Jasa"] == "Jasa Konsultasi"
+
+
+def test_pembeli_tanpa_identitas_diisi_nol():
+    r = {"Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "", "ID TKU Pembeli": "", "Nomor Dokumen": ""}
+    rules.tidy_buyer(r)
+    assert (r["Jenis ID Pembeli"], r["NPWP/NIK Pembeli"], r["ID TKU Pembeli"]) == ("Other ID", "0" * 16, "0" * 22)
+    r = {"Jenis ID Pembeli": "TIN", "NPWP/NIK Pembeli": "0012345678901000", "ID TKU Pembeli": ""}
+    rules.tidy_buyer(r)
+    assert r["Jenis ID Pembeli"] == "TIN" and r["ID TKU Pembeli"] == "0012345678901000000000"
