@@ -7,7 +7,7 @@ from decimal import Decimal, ROUND_HALF_UP
 DISCOUNT_MODES = ("persen", "baris", "satuan")   # "" = belum dipilih
 INVOICE_FIELDS = {"trx": "Kode Transaksi", "ket": "Keterangan Tambahan", "cap": "Cap Fasilitas",
                   "npwp": "NPWP/NIK Pembeli", "idtype": "Jenis ID Pembeli", "docno": "Nomor Dokumen",
-                  "tku": "ID TKU Pembeli", "name": "Nama Pembeli", "address": "Alamat Pembeli", "email": "Email Pembeli"}
+                  "tku": "ID TKU Pembeli", "name": "Nama Pembeli", "address": "Alamat Pembeli", "email": "Email Pembeli", "country": "Negara Pembeli"}
 ITEM_FIELDS = {"name": "Nama Barang Jasa", "opt": "Barang/Jasa", "code": "Kode Barang Jasa", "unit": "Nama Satuan Ukur"}
 
 
@@ -64,6 +64,7 @@ def zahir_tax(d):
 
 def tidy_buyer(r):
     """Buang titik/strip dari nomor; dokumen selain NPWP/NIK memakai 16 angka nol."""
+    if "Negara Pembeli" in r: r["Negara Pembeli"] = str(r["Negara Pembeli"] or "").strip().upper()
     kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
     if kind in ("TIN", "National ID"):
         if len(number) in (15, 16): r["NPWP/NIK Pembeli"] = number.zfill(16)
@@ -161,6 +162,7 @@ def issues(r, lines, seller, discount_unset, untaxed=0):
     if len(seller) != 16:
         w.append("NPWP penjual " + (f"baru {len(seller)} digit, harus 16" if seller else "belum diisi") + " (perbaiki di Default & Mapping, lalu klik Simpan)")
     if len(r.get("ID TKU Penjual") or "") != 22: w.append("ID TKU penjual belum 22 digit")
+    elif len(seller) == 16 and not r["ID TKU Penjual"].startswith(seller): w.append("ID TKU penjual harus diawali NPWP penjual")
     if not str(r.get("Nama Pembeli") or "").strip(): w.append("Nama pembeli kosong")
     if not str(r.get("Alamat Pembeli") or "").strip(): w.append("Alamat pembeli kosong")
     kind, number = r.get("Jenis ID Pembeli"), digits(r.get("NPWP/NIK Pembeli"))
@@ -169,6 +171,10 @@ def issues(r, lines, seller, discount_unset, untaxed=0):
     elif not str(r.get("Nomor Dokumen") or "").strip():
         w.append("NPWP/NIK kosong: isi NPWP, atau nomor dokumen identitas lain")
     if len(digits(r.get("ID TKU Pembeli"))) != 22: w.append("ID TKU pembeli belum 22 digit")
+    elif kind == "TIN" and len(number) == 16 and not digits(r.get("ID TKU Pembeli")).startswith(number):
+        w.append("ID TKU pembeli harus diawali NPWP pembeli")
+    if "Negara Pembeli" in r and not re.fullmatch(r"[A-Z]{3}", r["Negara Pembeli"] or ""):
+        w.append("Kode negara pembeli harus 3 huruf, mis. IDN")
     if not re.fullmatch(r"0[1-9]|10", r.get("Kode Transaksi") or ""): w.append("Kode transaksi tidak dikenal")
     if r.get("Kode Transaksi") in ("07", "08") and not (r.get("Keterangan Tambahan") and r.get("Cap Fasilitas")):
         w.append("Kode 07/08 wajib keterangan tambahan dan cap fasilitas")
@@ -177,6 +183,8 @@ def issues(r, lines, seller, discount_unset, untaxed=0):
     if any(not re.fullmatch(r"\d{6}", d.get("Kode Barang Jasa") or "") for d in lines): w.append("Kode barang/jasa harus 6 digit angka")
     if any(not re.fullmatch(r"UM\.\d{4}", d.get("Nama Satuan Ukur") or "") for d in lines): w.append("Kode satuan tidak valid")
     if any(D(d["DPP"]) < 0 for d in lines): w.append("DPP negatif: periksa cara hitung diskon")
+    if any(D(d.get(c)) != D(d.get(c)).quantize(Decimal("0.01")) for d in lines for c in ("Jumlah Barang Jasa",)):
+        w.append("Jumlah barang lebih dari 2 angka desimal (batas Coretax): perbaiki di Zahir")
     if untaxed: w.append(f"{untaxed} baris tanpa PPN di Zahir: tentukan perlakuannya di Default & Mapping")
     if discount_unset: w.append("Ada diskon: pilih cara hitung diskon di Default & Mapping")
     return w

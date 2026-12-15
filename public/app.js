@@ -135,7 +135,7 @@ async function load(keep, fresh) {
   S.sel = new Set(data.faktur.filter(f => keep ? old.has(f.id) : !exported(f)).map(f => f.id));
 }
 // identitas pembeli disimpan per pelanggan, supaya semua faktur pelanggan yang sama ikut terlengkapi
-const BUYER = ["idtype", "npwp", "docno", "tku", "name", "address", "email"];
+const BUYER = ["idtype", "npwp", "docno", "tku", "name", "address", "email", "country"];
 function moveBuyerEdits(faktur) {
   let moved = false;
   for (const f of faktur) {
@@ -147,7 +147,7 @@ function moveBuyerEdits(faktur) {
 }
 const chosen = () => S.data ? S.data.faktur.filter(f => S.sel.has(f.id)) : [];
 const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU penjual"], [/^NPWP\/NIK/, "NPWP/NIK pembeli"], [/ID TKU pembeli/, "ID TKU pembeli"],
-  [/Nama pembeli/, "Nama pembeli"], [/Alamat/, "Alamat pembeli"], [/07\/08/, "Keterangan 07/08"], [/Kode transaksi/, "Kode transaksi"], [/diskon/i, "Cara hitung diskon"],
+  [/Nama pembeli/, "Nama pembeli"], [/Alamat/, "Alamat pembeli"], [/negara/i, "Kode negara"], [/desimal/, "Jumlah > 2 desimal"], [/07\/08/, "Keterangan 07/08"], [/Kode transaksi/, "Kode transaksi"], [/diskon/i, "Cara hitung diskon"],
   [/tanpa PPN/, "Baris tanpa PPN"], [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
 const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
 // status satu baris; tombol "Lengkapi" punya kolom sendiri
@@ -179,6 +179,8 @@ const GUIDE = [
     <ul><li>Data <b>pembeli</b> berlaku untuk semua faktur pelanggan yang sama.</li>
     <li>Jenis, kode, dan satuan diingat per <b>nama barang/jasa</b>.</li>
     <li>Pembeli tanpa NPWP: pilih jenis identitas <b>NIK</b> lalu isi NIK. Untuk paspor atau lainnya, isi <b>Nomor dokumen</b>.</li>
+    <li><b>Kode negara</b> 3 huruf. Indonesia memakai <b>IDN</b> (IND adalah India).</li>
+    <li>Jumlah barang paling banyak 2 angka desimal. Bila lebih, ubah satuan atau jumlahnya di Zahir.</li>
     <li>Kode transaksi <b>07</b> dan <b>08</b> wajib memilih keterangan tambahan dan cap fasilitas.</li>
     <li><b>Hapus koreksi</b> mengembalikan data faktur ke data Zahir.</li></ul>`],
   ["xml", "3. Generate XML dan impor ke Coretax", "export", `<ol>
@@ -269,7 +271,7 @@ const VIEWS = {
       ${nsfpOf(f) ? `<div class="note good">Nomor faktur pajak: <b>${esc(nsfpOf(f).nsfp)}</b>. Faktur ini sudah ada di Coretax, jangan diimpor lagi.</div>` : ""}
       ${f.issues.length ? `<div class="note"><b>Perlu dilengkapi:</b><br>${f.issues.map(esc).join("<br>")}</div>` : `<div class="note good">Faktur ini sudah lengkap.</div>`}
       <form id="invoice" class="stack">
-      <div class="card stack"><h2>Transaksi</h2>
+      <div class="card stack"><div class="between"><h2>Transaksi</h2><button type="button" class="btn o s" data-view="info">Arti kolom dan kode ›</button></div>
         <div class="grid">${field("Kode transaksi", select("trx", trxList(), trx))}
           ${field("Keterangan tambahan", select("ket", refList(S.cfg.ket, trx), f["Keterangan Tambahan"]))}
           ${field("Cap fasilitas", select("cap", refList(S.cfg.cap, trx), f["Cap Fasilitas"]))}</div></div>
@@ -279,7 +281,8 @@ const VIEWS = {
         <div class="grid">${field("Jenis identitas", select("idtype", [["TIN","TIN (NPWP)"],["National ID","NIK"],["Passport","Paspor"],["Other ID","Lainnya"]], f["Jenis ID Pembeli"]))}
           ${field("NPWP / NIK", input("npwp", f["NPWP/NIK Pembeli"]))}
           ${field("ID TKU pembeli", input("tku", f["ID TKU Pembeli"]))}
-          ${field("Nomor dokumen (selain NPWP/NIK)", input("docno", f["Nomor Dokumen"]))}</div></div>
+          ${field("Nomor dokumen (selain NPWP/NIK)", input("docno", f["Nomor Dokumen"]))}
+          ${field("Kode negara", input("country", f["Negara Pembeli"], 'maxlength="3" placeholder="IDN"'))}</div></div>
       <div class="card stack"><h2>Barang / jasa <span class="muted">${lines.length}</span></h2>
         ${lines.map((d, i) => `<div class="line"><div><strong>${esc(d["Nama Barang Jasa"] || "(tanpa nama)")}</strong>${d["Satuan Zahir"] ? ` <span class="muted">· Satuan Zahir: ${esc(d["Satuan Zahir"])}</span>` : ""}${d["Pajak Zahir"] ? ` <span class="muted">· Pajak di Zahir: ${esc(d["Pajak Zahir"])}</span>` : ""}${d.Kurs && d.Kurs !== 1 ? ` <span class="muted">· Kurs: ${money(d.Kurs)}</span>` : ""}</div>
           ${!d["Nama Barang Jasa"] || (S.itemEdits[d.key] || {}).name ? field("Nama barang/jasa", `<input data-line="${i}" data-k="name" value="${esc(d["Nama Barang Jasa"])}">`) : ""}
@@ -313,6 +316,8 @@ const VIEWS = {
   }],
 
   sim: ["Simulasi Upload", () => simView()],
+
+  info: ["Keterangan Faktur PK", () => infoView()],
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
@@ -493,7 +498,7 @@ function save(blob, name) {
 }
 
 // buka tempat yang perlu dilengkapi, lalu kursor langsung di isian pertama yang bermasalah
-const FIELD_OF = [[/^NPWP\/NIK/, "#npwp"], [/ID TKU pembeli/, "#tku"], [/Nama pembeli/, "#name"], [/Alamat/, "#address"], [/07\/08/, "#ket"], [/Kode transaksi/, "#trx"],
+const FIELD_OF = [[/^NPWP\/NIK/, "#npwp"], [/ID TKU pembeli/, "#tku"], [/Nama pembeli/, "#name"], [/Alamat/, "#address"], [/negara/i, "#country"], [/07\/08/, "#ket"], [/Kode transaksi/, "#trx"],
   [/satuan/i, "[data-k=unit]"], [/kode barang/i, "[data-k=code]"], [/nama barang/i, "[data-k=name]"]];
 function fix(id) {
   const f = S.data.faktur.find(x => x.id === id);
@@ -522,7 +527,7 @@ document.addEventListener("click", e => {
     return run(b, async () => { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); if (S.data) await load(true); go("defaults"); });
   }
   if (d.jump) return $("g-" + d.jump).scrollIntoView({behavior:"smooth", block:"start"});
-  if (b.id === "print") return window.print();
+  if (b.id === "print") { document.querySelectorAll("#view details").forEach(x => x.open = true); return window.print(); }
   if (b.id === "reset") {
     if (!confirm("Hapus semua koreksi faktur ini? Data pembeli (untuk semua faktur pelanggan ini) serta jenis, kode, dan satuan barangnya kembali ke data Zahir.")) return;
     return run(b, async () => {
@@ -630,7 +635,7 @@ document.addEventListener("submit", e => {
     const f = S.data.faktur.find(x => x.id === S.current), lines = linesOf(f);
     // simpan hanya yang benar-benar diubah, supaya data ERP yang diperbarui tetap terbaca
     const cols = {trx:"Kode Transaksi", ket:"Keterangan Tambahan", cap:"Cap Fasilitas", idtype:"Jenis ID Pembeli", npwp:"NPWP/NIK Pembeli",
-      docno:"Nomor Dokumen", tku:"ID TKU Pembeli", name:"Nama Pembeli", address:"Alamat Pembeli", email:"Email Pembeli"};
+      docno:"Nomor Dokumen", tku:"ID TKU Pembeli", name:"Nama Pembeli", address:"Alamat Pembeli", email:"Email Pembeli", country:"Negara Pembeli"};
     const form = e.target;
     for (const [k, col] of Object.entries(cols)) {
       const v = form.querySelector("#" + k).value.trim();

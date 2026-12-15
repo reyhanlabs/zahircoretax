@@ -382,7 +382,7 @@ def test_simulasi_menerima_xml_aplikasi():
 
 def test_simulasi_menolak_data_salah():
     xml = _sim_xml()
-    for old, new, expect in [("<VAT>", "<VAT>9", "PPN"), ("<BuyerName>PT Pelanggan Satu</BuyerName>", "<BuyerName />", "Nama pembeli"),
+    for old, new, expect in [("<VAT>", "<VAT>9", "PPN"), ("<BuyerTin>0012345678901000", "<BuyerTin>123", "NPWP pembeli"),
                              ("<Unit>UM.", "<Unit>XX.", "kode satuan"), ("<TrxCode>04", "<TrxCode>99", "Kode transaksi"),
                              ("<TaxInvoiceDate>2026-12-11", "<TaxInvoiceDate>12/11/2026", "Tanggal")]:
         res = simulate.check(xml.replace(old, new, 1), "", _dt.date(2026, 12, 15))
@@ -402,3 +402,25 @@ def test_simulasi_peringatan_batas_upload():
 
 def test_simulasi_butuh_login():
     assert _app.app.test_client().post("/api/simulate", json={"xml": "<a/>"}).status_code == 401
+
+
+def test_simulasi_aturan_templat():
+    xml, day = _sim_xml(), _dt.date(2026, 12, 15)
+    bad = lambda old, new: simulate.check(xml.replace(old, new, 1), "", day)
+    for old, new, expect in [("<Qty>10</Qty>", "<Qty>10.125</Qty>", "desimal"), ("<TaxInvoiceOpt>Normal", "<TaxInvoiceOpt>Pengganti", "Normal"),
+                             ("<TotalDiscount>0<", "<TotalDiscount>99999999<", "diskon melebihi")]:
+        res = bad(old, new)
+        assert any(expect in e for e in res["invoices"][0]["errors"]), (expect, res["invoices"][0])
+    res = bad("<BuyerAdress>Jl. Contoh No. 1, Jakarta</BuyerAdress>", "<BuyerAdress />")   # pembeli ber-NPWP: peringatan saja
+    assert res["ok"] and "Alamat pembeli kosong" in res["invoices"][0]["warnings"]
+    res = bad("<TaxBase>12000000<", "<TaxBase>12000500<")
+    assert res["ok"] and any("DPP" in w for w in res["invoices"][0]["warnings"])
+
+
+def test_isian_user_divalidasi():
+    base = {"server": _demo.SLUG, "slug": _demo.SLUG, "d1": "2026-12-01", "d2": "2026-12-31",
+            "settings": {"npwp": "0987654321098000", "discount_mode": "persen"},
+            "customer_edits": {"demo-cust-1": {"country": "id1", "tku": "1" * 22}}}
+    r = _app.app.test_client().post("/api/preview", json=base, headers={"Authorization": "Bearer demo"}).get_json()
+    text = " | ".join(r["faktur"][0]["issues"])
+    assert "negara" in text and "diawali NPWP pembeli" in text

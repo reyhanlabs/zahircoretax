@@ -15,7 +15,8 @@ HEADER = ["TaxInvoiceDate", "TaxInvoiceOpt", "TrxCode", "AddInfo", "CustomDoc", 
           "BuyerName", "BuyerAdress", "BuyerEmail", "BuyerIDTKU", "ListOfGoodService"]
 ITEM = ["Opt", "Code", "Name", "Unit", "Price", "Qty", "TotalDiscount", "TaxBase", "OtherTaxBase", "VATRate",
         "VAT", "STLGRate", "STLG"]
-UNITS = {f"UM.{n:04d}" for n in list(range(1, 29)) + [30, 33, 36, 37]}
+UNITS = {f"UM.{n:04d}" for n in range(1, 40)}             # tabel referensi template: UM.0001 - UM.0039
+VAT_STRICT = ("01", "04", "09")               # PPN harus sama dengan tarif x DPP nilai lain
 DOC_TYPES = ("TIN", "National ID", "Passport", "Other ID")
 MAX_INVOICES = 1000
 TOLERANCE = Decimal("1")                       # selisih pembulatan yang masih diterima (rupiah)
@@ -53,21 +54,22 @@ def _item(x, n, trx):
         nums[t] = _number(v[t])
         if nums[t] is None: errors.append(f"{where}: {t} harus angka dengan titik sebagai desimal")
         elif nums[t] < 0: errors.append(f"{where}: {t} tidak boleh negatif")
+        elif nums[t] != nums[t].quantize(Decimal("0.01")): errors.append(f"{where}: {t} {nums[t]} lebih dari 2 angka desimal")
     if any(nums[t] is None for t in nums): return errors, warnings, nums
     if nums["Qty"] <= 0: errors.append(f"{where}: jumlah barang harus lebih dari 0")
+    if nums["TotalDiscount"] > nums["Price"] * nums["Qty"] + TOLERANCE: errors.append(f"{where}: diskon melebihi harga x jumlah")
     base = nums["Price"] * nums["Qty"] - nums["TotalDiscount"]
     if abs(base - nums["TaxBase"]) > TOLERANCE:
-        errors.append(f"{where}: DPP {nums['TaxBase']} tidak sama dengan harga x jumlah - diskon ({base:.2f})")
+        warnings.append(f"{where}: DPP {nums['TaxBase']} tidak sama dengan harga x jumlah - diskon ({base:.2f})")
     other = nums["TaxBase"] * 11 / 12 if trx == "04" else nums["TaxBase"]
     if abs(other - nums["OtherTaxBase"]) > TOLERANCE:
-        msg = f"{where}: DPP nilai lain {nums['OtherTaxBase']}, seharusnya sekitar {other:.2f}"
-        (errors if trx == "04" else warnings).append(msg)
+        warnings.append(f"{where}: DPP nilai lain {nums['OtherTaxBase']}, umumnya {other:.2f}")
     if nums["VATRate"] not in (11, 12): errors.append(f"{where}: tarif PPN harus 11 atau 12")
     vat = nums["OtherTaxBase"] * nums["VATRate"] / 100
     if abs(vat - nums["VAT"]) > TOLERANCE:
-        errors.append(f"{where}: PPN {nums['VAT']} tidak sama dengan tarif x DPP nilai lain ({vat:.2f})")
-    if abs(nums["TaxBase"] * nums["STLGRate"] / 100 - nums["STLG"]) > TOLERANCE:
-        errors.append(f"{where}: PPnBM tidak sesuai dengan tarif PPnBM")
+        (errors if trx in VAT_STRICT else warnings).append(f"{where}: PPN {nums['VAT']} tidak sama dengan tarif x DPP nilai lain ({vat:.2f})")
+    if abs(nums["OtherTaxBase"] * nums["STLGRate"] / 100 - nums["STLG"]) > TOLERANCE:
+        warnings.append(f"{where}: PPnBM tidak sesuai dengan tarif PPnBM")
     return errors, warnings, nums
 
 
@@ -84,7 +86,9 @@ def _invoice(t, seller, today):
             warnings.append(f"Sudah lewat tanggal 20 bulan berikutnya ({deadline:%d/%m/%Y}), batas upload faktur")
     except ValueError:
         errors.append("Tanggal faktur harus berformat YYYY-MM-DD")
-    if v["TaxInvoiceOpt"] not in ("Normal", "Pengganti"): errors.append("Jenis faktur harus Normal atau Pengganti")
+    if v["TaxInvoiceOpt"] != "Normal": errors.append("Jenis faktur di file impor harus Normal")
+    if v["CustomDocMonthYear"] and not re.fullmatch(r"(0[1-9]|1[0-2])\d{4}", v["CustomDocMonthYear"]):
+        errors.append("Periode dokumen pendukung harus MMYYYY")
     trx = v["TrxCode"]
     if not re.fullmatch(r"0[1-9]|10", trx): errors.append("Kode transaksi tidak dikenal")
     if trx in core.KODE_FASILITAS:
@@ -110,8 +114,11 @@ def _invoice(t, seller, today):
             errors.append("NIK pembeli harus 16 digit")
         if tku != "000000": errors.append("Untuk identitas selain TIN, ID TKU pembeli harus 000000")
     if not re.fullmatch(r"[A-Z]{3}", v["BuyerCountry"]): errors.append("Kode negara pembeli harus 3 huruf, mis. IDN")
-    if not v["BuyerName"]: errors.append("Nama pembeli kosong")
-    if not v["BuyerAdress"]: errors.append("Alamat pembeli kosong")
+    if doc == "TIN" and v["BuyerCountry"] not in ("", "IDN"):
+        warnings.append(f"Pembeli ber-NPWP dengan negara {v['BuyerCountry']} (Indonesia = IDN; IND = India)")
+    # untuk pembeli ber-NPWP, Coretax mengisi nama dan alamat dari data NPWP
+    if not v["BuyerName"]: (warnings if doc in ("TIN", "Passport") else errors).append("Nama pembeli kosong")
+    if not v["BuyerAdress"]: (warnings if doc == "TIN" else errors).append("Alamat pembeli kosong")
     if v["BuyerEmail"] and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v["BuyerEmail"]):
         warnings.append("Format email pembeli tidak wajar")
 
