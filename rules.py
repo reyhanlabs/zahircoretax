@@ -62,6 +62,32 @@ def zahir_tax(d):
     return label, "ppn" if any(x in PPN_RATES for x in rates) else "lain"
 
 
+# nama kolom yang lazim dipakai untuk deskripsi/keterangan di baris faktur
+NOTE_KEYS = ("note", "notes", "description", "deskripsi", "keterangan", "memo", "catatan")
+
+
+def line_texts(d):
+    """{kolom: teks} dari baris faktur Zahir; isi baris sendiri mengalahkan baris surat jalan (induk)."""
+    out = {}
+    for src in ("_teks", "_teks_induk"):
+        for part in str(d.get(src) or "").split("|~|"):
+            key, _, value = part.partition("=~=")
+            value = " ".join(value.split())
+            if value and not re.search(r"(^|_)(id|at|by|type|status)$", key): out.setdefault(key, value)
+    return out
+
+
+def describe(d, use):
+    """Tambahkan deskripsi baris ke nama barang/jasa. Kembalikan nama dari master (dipakai sebagai kunci ingatan)."""
+    name, texts = str(d.get("Nama Barang Jasa") or "").strip(), line_texts(d)
+    note = next((texts[k] for k in NOTE_KEYS if texts.get(k)), "")
+    d["Teks Zahir"] = " · ".join(f"{k}: {v}" for k, v in texts.items())
+    d["Teks Terbaca"] = "_teks" in d
+    if use and note and note.lower() not in name.lower():
+        d["Nama Barang Jasa"] = f"{name} - {note}" if name else note
+    return name
+
+
 def tidy_buyer(r):
     """Buang titik/strip dari nomor; dokumen selain NPWP/NIK memakai 16 angka nol."""
     if "Negara Pembeli" in r: r["Negara Pembeli"] = str(r["Negara Pembeli"] or "").strip().upper()
@@ -118,7 +144,8 @@ def apply(fak, det, settings=None, invoice_edits=None, item_edits=None, customer
         raw_discount = False
         untaxed, kept = 0, []
         for d in lines[r["BARIS"]]:
-            d["key"] = item_key(d.get("Nama Barang Jasa")) or (f"line:{d['_line']}" if d.get("_line") else "")
+            master = describe(d, s.get("line_note") != "abaikan")
+            d["key"] = item_key(master) or (f"line:{d['_line']}" if d.get("_line") else "")
             d["Pajak Zahir"], kind = zahir_tax(d)
             if kind in ("tanpa", "lain") and nontax != "kena":
                 if nontax == "lewati": continue

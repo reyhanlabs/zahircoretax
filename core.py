@@ -302,7 +302,7 @@ def cust_filter(f):
     if not ids: return ""
     return "\n      AND j.contact_id::text IN (" + ", ".join(f"'{x}'" for x in ids) + ")"
 
-def build_q_detail(avail, unit=True):
+def build_q_detail(avail, unit=True, texts=True):
     """Baris faktur. Faktur dari surat jalan: qty/harga/diskon ada di baris induk (itemsale.parent_id);
     qty & harga memakai satuan transaksi (jumlahf1/hargaf1); harga valas dikali kurs faktur."""
     has = lambda k: k in avail
@@ -316,6 +316,10 @@ def build_q_detail(avail, unit=True):
     unit_col = "u.kodeunit" if unit else "''"
     tax = ("""(SELECT string_agg(t.persentase::text, ',') FROM items_taxes it JOIN tax t ON t.id = it.tax_id
      WHERE it.item_id = i.id)""" if has(("items_taxes", "tax_id")) else "NULL")
+    # semua kolom teks di baris faktur (nama kolom deskripsi berbeda-beda, dan tidak boleh error bila tidak ada)
+    text = lambda t: (f"""(SELECT string_agg(e.key || '=~=' || e.value, '|~|') FROM jsonb_each_text(to_jsonb({t})) e
+     WHERE e.value ~ '[A-Za-z]' AND e.value !~ '^[0-9a-f]+-[0-9a-f]+-' AND e.value NOT IN ('true', 'false'))""")
+    extra = (f' {text("i")} AS "_teks",' + (f' {text("p")} AS "_teks_induk",' if parent else "")) if texts else ""
     joins = ["JOIN itemsale i ON i.transaction_id = h.id"]
     if parent: joins.append("LEFT JOIN itemsale p ON p.id = i.parent_id")
     if has(("sales", "nilaikurs")): joins.append("LEFT JOIN LATERAL (SELECT nilaikurs FROM sales WHERE transaction_id = h.id LIMIT 1) s ON TRUE")
@@ -329,6 +333,7 @@ SELECT h.baris AS "Baris", h.id AS "_hid", i.id AS "_line",
     ROUND((COALESCE({pick('harga', 'hargaf1')}, 0) * {kurs})::numeric, 6) AS "Harga Satuan",
     COALESCE({pick('jumlah', 'jumlahf1')}, 0) AS "Jumlah Barang Jasa",
     COALESCE({pick('discount')}, 0) AS "Total Diskon", {kurs} AS "_kurs",{"" if tax == "NULL" else f' {tax} AS "_pajak",'}
+{extra}
     0 AS "Tarif PPnBM", 0 AS "PPnBM"
 FROM header h
 """ + "\n".join(joins) + """
@@ -466,13 +471,15 @@ def normalize_buyer(r):
 
 def fetch_detail(sub, f, avail):
     """Baris faktur beserta satuan Zahir; bila tabel/kolom satuan tidak ada, ulangi tanpa satuan."""
-    try:
-        det = run(sub(build_q_detail(avail)), f)
-        if det: return det
-    except Exception:
-        pass
-    try: return run(sub(build_q_detail(avail, unit=False)), f)
-    except Exception as ex: raise RuntimeError(f"Query DetailFaktur gagal: {ex}") from ex
+    for texts in (True, False):              # server yang menolak pembacaan teks baris tetap bisa menarik data
+        try:
+            det = run(sub(build_q_detail(avail, texts=texts)), f)
+            if det: return det
+        except Exception:
+            pass
+        try: return run(sub(build_q_detail(avail, unit=False, texts=texts)), f)
+        except Exception as ex:
+            if not texts: raise RuntimeError(f"Query DetailFaktur gagal: {ex}") from ex
 
 
 def fetch(f):

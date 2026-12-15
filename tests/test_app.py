@@ -450,3 +450,17 @@ def test_user_client_header(monkeypatch):
     for bad in ("dalam.klien.co.id", "meta.klien.co.id"):
         assert "jaringan internal" in go(bad, "S0xJRU4xMjM0")
     assert "tidak valid" in go("demo.zahirerp.com", "abc def\r\nX: 1")
+
+
+def test_deskripsi_baris_masuk_ke_nama():
+    fak = [{"BARIS": 1, "_id": "x", "Referensi": "F1", "Kode Transaksi": "04", "Nama Pembeli": "A", "Alamat Pembeli": "B"}]
+    base = {"Baris": 1, "Harga Satuan": 1, "Jumlah Barang Jasa": 1}
+    det = [{**base, "_line": "l1", "Nama Barang Jasa": "Jasa Konsultasi", "_teks": "note=~=Implementasi\nbulan Desember|~|created_by=~=admin"},
+           {**base, "_line": "l2", "Nama Barang Jasa": None, "_teks": "", "_teks_induk": "description=~=Jasa pemasangan"},
+           {**base, "_line": "l3", "Nama Barang Jasa": "Kertas", "_teks": "kolom_lain=~=abc"}]
+    _, d = rules.apply([dict(r) for r in fak], [dict(x) for x in det], SETTINGS)
+    assert [x["Nama Barang Jasa"] for x in d] == ["Jasa Konsultasi - Implementasi bulan Desember", "Jasa pemasangan", "Kertas"]
+    assert d[0]["key"] == "jasa konsultasi" and d[1]["key"] == "line:l2"          # ingatan jenis/kode tetap per nama master
+    assert d[2]["Teks Zahir"] == "kolom_lain: abc" and "created_by" not in d[0]["Teks Zahir"]
+    _, d = rules.apply([dict(r) for r in fak], [dict(x) for x in det], {**SETTINGS, "line_note": "abaikan"})
+    assert d[0]["Nama Barang Jasa"] == "Jasa Konsultasi"

@@ -9,7 +9,7 @@ const store = {
   set(k, v) { try { localStorage.setItem("zec_" + k, JSON.stringify(v)); } catch { toast("Browser menolak menyimpan data lokal.", true); } }
 };
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
-const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, ket:"", cap:"", unit_map:{}};
+const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, line_note:"", ket:"", cap:"", unit_map:{}};
 
 const S = {tab:{}, page:{}, per:100, guide:"pakai", q:"", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
   settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
@@ -213,6 +213,7 @@ const GUIDE = [
     <li>Isi <b>NPWP penjual</b> 16 digit. NPWP badan lama 15 digit otomatis ditambah 0 di depan. Orang pribadi penduduk memakai NIK.</li>
     <li>Cek kode transaksi, kode barang, dan kode jasa. <b>Tarif PPN biarkan 12</b>: untuk kode 04 PPN efektifnya 11%.</li>
     <li><b>Cara hitung diskon</b> sudah diisi persen. Cocokkan satu faktur berdiskon dengan cetakan di Zahir.</li>
+    <li><b>Deskripsi baris di Zahir</b>: teks yang diketik di baris faktur digabung ke nama barang/jasa, misalnya "Jasa Konsultasi - Implementasi". Pilih "Jangan dipakai" bila tidak perlu.</li>
     <li><b>Baris tanpa PPN di Zahir</b>: pilih apakah barisnya dikeluarkan dari file atau tetap dikenai PPN.</li>
     <li><b>Harga jual di Zahir</b>: pilih "Sudah termasuk PPN" bila harga di faktur sudah berikut pajak.</li>
     <li>Klik <b>Simpan pengaturan</b>.</li></ol>
@@ -396,6 +397,7 @@ const VIEWS = {
           ${field("Kode negara", input("country", f["Negara Pembeli"], 'maxlength="3" placeholder="IDN"'))}</div></div>`],
       ["barang", `Barang / jasa (${lines.length})`, `<div class="card stack">
         <div data-pager="3" class="stack">${lines.map((d, i) => `<div class="line"><div><strong>${esc(d["Nama Barang Jasa"] || "(tanpa nama)")}</strong>${d["Satuan Zahir"] ? ` <span class="muted">· Satuan Zahir: ${esc(d["Satuan Zahir"])}</span>` : ""}${d["Pajak Zahir"] ? ` <span class="muted">· Pajak di Zahir: ${esc(d["Pajak Zahir"])}</span>` : ""}${d.Kurs && d.Kurs !== 1 ? ` <span class="muted">· Kurs: ${money(d.Kurs)}</span>` : ""}</div>
+          ${d["Teks Zahir"] ? `<div class="muted">Teks di baris Zahir: ${esc(d["Teks Zahir"])}</div>` : d["Teks Terbaca"] === false ? `<div class="muted">Deskripsi baris tidak bisa dibaca dari database ini.</div>` : !d["Nama Barang Jasa"] ? `<div class="muted">Baris ini tidak punya teks deskripsi di database.</div>` : ""}
           ${!d["Nama Barang Jasa"] || (S.itemEdits[d.key] || {}).name ? field("Nama barang/jasa", `<input data-line="${i}" data-k="name" value="${esc(d["Nama Barang Jasa"])}">`) : ""}
           <div class="grid">${field("Jenis", `<select data-line="${i}" data-k="opt">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`)}
             ${field("Kode barang/jasa", `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}">`)}
@@ -470,6 +472,7 @@ const VIEWS = {
         ${field("Kode jasa default", input("kode_b", s.kode_b))}
         ${field("Tarif PPN (%)", input("vat_rate", s.vat_rate, 'type="number" min="0" max="100" step="0.01"'))}
         ${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
+        ${field("Deskripsi baris di Zahir", select("line_note", [["","Gabungkan ke nama barang/jasa"],["abaikan","Jangan dipakai"]], s.line_note))}
         ${field("Baris tanpa PPN di Zahir", select("nontax", [["","Tahan fakturnya"],["lewati","Jangan ikutkan barisnya"],["kena","Tetap dikenai PPN"]], s.nontax))}
         ${field("Harga jual di Zahir", select("incl", [["0","Belum termasuk PPN"],["1","Sudah termasuk PPN"]], s.price_incl_tax ? "1" : "0"))}
         ${field("Kode dengan DPP nilai lain", input("dpp_lain", s.dpp_lain_codes.join(", ")))}
@@ -815,7 +818,7 @@ document.addEventListener("submit", e => {
     const lama = npwp.length === 15;                 // NPWP badan format lama: 16 digit = 0 + 15 digit
     if (lama) { npwp = "0" + npwp; if (tku.length === 21) tku = "0" + tku; }
     S.settings = {...S.settings, unit_map:map, npwp, tku, kode_trx:v("kode_trx"), kode_a:v("kode_a"), kode_b:v("kode_b"),
-      vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), nontax:v("nontax"), price_incl_tax:v("incl") === "1", dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
+      vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), nontax:v("nontax"), line_note:v("line_note"), price_incl_tax:v("incl") === "1", dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
     store.set(S.slug + "_settings", S.settings);
     if (S.data) await load(true);
     if (npwp.length !== 16) { go("defaults"); toast(`NPWP penjual ${npwp ? "baru " + npwp.length + " digit" : "belum diisi"}, harus 16 digit.`, true); return; }
