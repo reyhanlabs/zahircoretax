@@ -42,9 +42,18 @@ async function run(el, fn) {
   if (label !== null) el.innerHTML = label;
 }
 const dmy = iso => String(iso || "").split("-").reverse().join("/");
+// dialog konfirmasi milik aplikasi (pengganti confirm() bawaan browser). Esc atau Batal = tidak.
+function ask(title, message, ok, danger) {
+  const box = $("ask");
+  if (box.open) return Promise.resolve(false);
+  $("askTitle").textContent = title; $("askText").textContent = message;
+  $("askOk").textContent = ok; $("askOk").className = "btn " + (danger ? "danger" : "b");
+  box.returnValue = ""; box.showModal(); $("askNo").focus();              // Enter tidak langsung menghapus
+  return new Promise(done => box.addEventListener("close", () => done(box.returnValue === "ok"), {once:true}));
+}
 // isian yang belum disimpan tidak boleh hilang diam-diam
-function leave() {
-  if (S.dirty && !confirm("Ada perubahan yang belum disimpan. Tinggalkan tanpa menyimpan?")) return false;
+async function leave() {
+  if (S.dirty && !await ask("Perubahan belum disimpan", "Tinggalkan halaman ini tanpa menyimpan?", "Tinggalkan", true)) return false;
   S.dirty = false; return true;
 }
 const payload = extra => ({server:S.server, slug:S.slug, d1:S.d1, d2:S.d2, settings:S.settings,
@@ -578,24 +587,24 @@ function fix(id) {
   if (el) { reveal(el); el.focus(); el.scrollIntoView({block:"center"}); }
 }
 
-document.addEventListener("click", e => {
+document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
   if (d.tab) return showTab(d.tab);
-  if (d.act === "logout") return leave() && logout();
-  if (d.act === "switch") { if (leave()) { screen("companies"); remember(); } return; }
+  if (d.act === "logout") { if (await leave()) logout(); return; }
+  if (d.act === "switch") { if (await leave()) { screen("companies"); remember(); } return; }
   if (d.open) return run(b, () => openCompany(d.open));
   if (d.fix) return fix(d.fix);
-  if (d.view) { if (leave()) { S.back = ""; go(d.view); toTop(); } return; }
-  if (d.go) { if (leave()) { S.current = d.go; go("review"); toTop(); } return; }
+  if (d.view) { if (await leave()) { S.back = ""; go(d.view); toTop(); } return; }
+  if (d.go) { if (await leave()) { S.current = d.go; go("review"); toTop(); } return; }
   if (d.edit) { S.back = ""; S.sel.add(d.edit); S.current = d.edit; return go("review"); }
   if (d.forget !== undefined) {
-    if (!confirm(`Hapus koreksi untuk "${d.forget}"? Jenis, kode, dan satuan kembali ke default.`)) return;
+    if (!await ask("Hapus koreksi?", `Koreksi untuk "${d.forget}" dihapus. Jenis, kode, dan satuan kembali ke default.`, "Hapus", true)) return;
     return run(b, async () => { delete S.itemEdits[d.forget]; store.set(S.slug + "_items", S.itemEdits); if (S.data) await load(true); go("defaults"); });
   }
   if (b.id === "print") { document.querySelectorAll("#view details").forEach(x => x.open = true); return window.print(); }
   if (b.id === "reset") {
-    if (!confirm("Hapus semua koreksi faktur ini? Data pembeli (untuk semua faktur pelanggan ini) serta jenis, kode, dan satuan barangnya kembali ke data Zahir.")) return;
+    if (!await ask("Hapus koreksi faktur?", "Data pembeli (untuk semua faktur pelanggan ini) serta jenis, kode, dan satuan barangnya kembali ke data Zahir.", "Hapus koreksi", true)) return;
     return run(b, async () => {
     const f = S.data.faktur.find(x => x.id === S.current);
     delete S.invoiceEdits[f.id]; delete S.custEdits[f.cust]; store.set(S.slug + "_customers", S.custEdits); for (const l of linesOf(f)) delete S.itemEdits[lineKey(l)];
@@ -620,11 +629,11 @@ document.addEventListener("click", e => {
     S.sim.signing = false; S.sim.pick = new Set(); go("sim"); return toast(`${todo.length} faktur disetujui (simulasi).`);
   }
   if (b.id === "simDelete") {
-    if (!confirm("Hapus faktur draft yang dipilih dari simulasi?")) return;
+    if (!await ask("Hapus draft?", "Faktur draft yang dipilih dihapus dari simulasi.", "Hapus", true)) return;
     S.sim.invoices = S.sim.invoices.filter(i => !(S.sim.pick.has(i.id) && i.status === "draft"));
     S.sim.pick = new Set(); S.sim.signing = false; S.sim.open = ""; return go("sim");
   }
-  if (b.id === "simReset") { if (confirm("Kosongkan semua faktur di simulasi?")) { S.sim = newSim(); go("sim"); } return; }
+  if (b.id === "simReset") { if (await ask("Kosongkan simulasi?", "Semua faktur di simulasi dihapus. Data di Zahir dan Coretax tidak berubah.", "Kosongkan", true)) { S.sim = newSim(); go("sim"); } return; }
   if (b.id === "simClose") { S.sim.open = ""; return go("sim"); }
   if (d.simopen) { S.sim.open = d.simopen; go("sim"); return $("simDetail").scrollIntoView({behavior:"smooth", block:"start"}); }
   if (b.id === "xlsx") return run(b, () => download("xlsx"));
@@ -633,7 +642,7 @@ document.addEventListener("click", e => {
     return run(b, () => readNsfp(S.pick.file, {ref_col:+$("refCol").value, num_col:+$("numCol").value}));
   }
   if (b.id === "nsfpClear") {
-    if (!confirm("Hapus semua nomor faktur pajak yang tersimpan di browser ini? Nomor di Coretax tidak berubah.")) return;
+    if (!await ask("Hapus semua nomor faktur pajak?", "Nomor yang tersimpan di browser ini dihapus. Nomor di Coretax tidak berubah.", "Hapus", true)) return;
     S.nsfp = {}; store.set(S.slug + "_nsfp", S.nsfp); return go("report");
   }
   if (b.id === "csv") {
@@ -661,7 +670,7 @@ document.addEventListener("change", e => {
   if (t.id === "d2") { S.f2 = t.value; return; }
   if (t.id === "show") { S.show = t.value; return go("data"); }
   if (t.id === "per") { S.per = +t.value; store.set("per", S.per); S.page = {}; go("data"); return $("view").querySelector(".scroller")?.scrollTo(0, 0); }
-  if (t.id === "pick") { if (!leave()) { t.value = S.current; return; } S.current = t.value; return go("review"); }
+  if (t.id === "pick") { const id = t.value; return leave().then(yes => { if (yes) { S.current = id; go("review"); } else t.value = S.current; }); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya

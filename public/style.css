@@ -181,3 +181,11 @@ aside>nav{position:sticky;top:0;z-index:5;background:var(--side);padding:6px 8px
 .list-view input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
 }
 @media screen and (max-width:600px){.filterbar label.f{flex:1 1 100%;justify-content:space-between}.filterbar input,.filterbar select{width:62%}}
+/* dialog konfirmasi */
+dialog#ask{border:0;border-radius:10px;padding:0;width:min(420px,calc(100vw - 32px));color:var(--t);box-shadow:0 18px 50px rgba(0,0,0,.3)}
+dialog#ask::backdrop{background:rgba(20,34,56,.55)}
+#ask form{padding:20px 22px}
+#ask h2{font-size:17px}
+#ask p{margin:8px 0 18px;line-height:1.6;color:var(--s);overflow-wrap:anywhere}
+.ask-actions{display:flex;justify-content:flex-end;gap:10px}
+.btn.danger{background:#B3261E;border-color:#B3261E}

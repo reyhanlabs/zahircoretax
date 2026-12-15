@@ -66,6 +66,12 @@
   <div class="main"><div class="bar"><span id="title"></span>
     <div class="who"><strong id="coName"></strong><button class="btn o s" data-act="switch">Ganti perusahaan</button><button class="btn d s" data-act="logout">Keluar</button></div></div><main id="view"></main></div>
 </section>
+<dialog id="ask" aria-labelledby="askTitle" aria-describedby="askText">
+  <form method="dialog">
+    <h2 id="askTitle"></h2><p id="askText"></p>
+    <div class="ask-actions"><button class="btn o" id="askNo" value="">Batal</button><button class="btn b" id="askOk" value="ok">OK</button></div>
+  </form>
+</dialog>
 <div id="toast" role="status" hidden></div>
 <script src="/info.js"></script>
 <script src="/app.js"></script>
