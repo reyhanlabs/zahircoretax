@@ -589,7 +589,8 @@ function simView() {
   return `<div class="stack export-view">
     <div class="note"><b>SIMULASI.</b> Ini latihan di dalam aplikasi, bukan Coretax. Tidak ada data yang dikirim ke DJP, dan nomor berawalan <b>SIM-</b> bukan nomor faktur pajak.</div>
     ${tabs("sim", [["impor", "1. Impor &amp; Monitoring", `<div class="card stack"><h1>Impor Data</h1>
-      <div class="row">${field("File XML faktur keluaran", `<input type="file" id="simFile" accept=".xml,text/xml,application/xml">`)}
+      <div class="row"><div class="f" style="flex:1;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600"><span>File XML faktur keluaran</span><div class="filepick"><input type="file" id="simFile" accept=".xml,text/xml,application/xml" hidden><label for="simFile" class="btn o">Pilih file XML</label>
+          <span class="${f ? "" : "muted"}">${f ? `<b>${esc(f.name)}</b> (sudah diimpor ${esc(f.at)})` : "Belum ada file dipilih"}</span></div></div>
         <button class="btn b" id="simFromApp" ${ready ? "" : "disabled"}>Pakai faktur terpilih (${ready})</button></div></div>
     ${f ? `<div class="card stack"><h1>Monitoring XML</h1>
       <div>${esc(f.name)} · ${esc(f.at)} · <span class="badge ${f.ok ? "ok" : "bad"}">${f.ok ? "Faktur dibuat" : "Validasi gagal"}</span></div>

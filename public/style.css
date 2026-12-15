@@ -259,3 +259,7 @@ dialog#ask::backdrop{background:rgba(20,34,56,.55)}
 .export-view .panel>.card.list{flex:1 1 auto;min-height:220px}
 .export-view .scroller.all.capped{width:100%;max-height:max(200px,calc(100vh - 430px))}
 .export-view .panel>.card.stack>.scroller{min-width:0}
+.filepick{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:40px}
+.filepick label.btn{cursor:pointer;margin:0}
+.filepick span{overflow-wrap:anywhere}
+.filepick label.btn{flex:none;height:36px;padding:0 14px;display:inline-flex;align-items:center;font-size:13px;font-weight:600}
