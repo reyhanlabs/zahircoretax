@@ -179,7 +179,8 @@ const SHORT = [[/^NPWP penjual/, "NPWP penjual"], [/^ID TKU penjual/, "ID TKU pe
   [/tanpa PPN/, "Baris tanpa PPN"], [/satuan/i, "Kode satuan"], [/kode barang/i, "Kode barang/jasa"], [/nama barang/i, "Nama barang/jasa"], [/tanpa baris/, "Tanpa barang/jasa"]];
 const short = msg => (SHORT.find(([re]) => re.test(msg)) || [0, msg])[1];
 // status satu baris; tombol "Lengkapi" punya kolom sendiri
-const status = f => nsfpOf(f) ? `<span class="badge info" title="Nomor faktur pajak ${esc(nsfpOf(f).nsfp)}">Sudah ada NSFP</span>`
+const status = (f, compact) => nsfpOf(f) ? `<span class="badge info" title="Nomor faktur pajak ${esc(nsfpOf(f).nsfp)}">Sudah ada NSFP</span>`
+  : f.issues.length && compact ? `<span class="badge bad nowrap" title="${esc(f.issues.join(" · "))}">Perlu dilengkapi${f.issues.length > 1 ? ` (${f.issues.length})` : ""}</span>`
   : f.issues.length ? `<span class="status" title="${esc(f.issues.join(" · "))}"><span class="badge bad">${esc(short(f.issues[0]))}</span>${f.issues.length > 1 ? `<span class="muted">+${f.issues.length - 1} lagi</span>` : ""}</span>`
   : `<span class="badge ${exported(f) ? "info" : "ok"}">${exported(f) ? "Sudah diexport" : "Siap"}</span>`;
 // pencarian di Pilih Transaksi: semua kata harus ada (nomor, pelanggan, tanggal, NPWP, nilai, status, atau nama barang/jasa)
@@ -409,7 +410,7 @@ const VIEWS = {
         shown.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
           `<button class="link nowrap" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button>`,
           `<span class="nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</span>`,
-          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `</div>`}
+          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f, true), fixButton(f)])) + `</div>`}
       <div class="listfoot">${S.data && rows.length ? `<span class="${n > ready ? "alert" : "muted"}">Terpilih ${n}: ${ready} siap, ${n - ready} perlu dilengkapi.${n > ready ? " Klik tombol Lengkapi pada faktur yang ditandai." : ""}</span>` : ""}
         ${S.q.trim() && shown.length && (hidden || n !== shown.length) ? `<span>${hidden ? `${hidden} di antaranya di luar hasil pencarian.` : ""} <button type="button" class="link" id="only">Pilih hanya ${shown.length} hasil ini</button></span>` : ""}
         ${S.data && S.data.notes.length ? `<span class="warn">${S.data.notes.map(esc).join(" ")}</span>` : ""}</div></div></div>`;
