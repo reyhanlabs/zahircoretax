@@ -26,10 +26,24 @@ DEMO_ON = os.environ.get("DEMO_MODE", "1") == "1"
 ALLOWED = [s.strip().lower().lstrip(".") for s in
            os.environ.get("ALLOWED_SERVERS", "zahironline.com,zahirerp.com").split(",") if s.strip()]
 GO_CLIENT_B64 = (os.environ.get("ZAHIR_GO_CLIENT_B64") or "").strip()
-CLIENTS = {}                                                  # client khusus per host: env ZAHIR_CLIENT_<HOST>
-for k, v in os.environ.items():
-    if k.startswith("ZAHIR_CLIENT_") and k != "ZAHIR_CLIENT_B64":
-        CLIENTS[k[len("ZAHIR_CLIENT_"):].lower().replace("_", ".")] = v.strip()
+
+
+def read_clients(env):
+    """Client khusus per host. Utama: ZAHIR_CLIENTS berisi "host=client" (satu per baris, atau dipisah koma/titik koma).
+    Env lama ZAHIR_CLIENT_<HOST> tetap dibaca; bila host sama, ZAHIR_CLIENTS yang dipakai."""
+    out = {}
+    for k, v in env.items():
+        if k.startswith("ZAHIR_CLIENT_") and k != "ZAHIR_CLIENT_B64" and v.strip():
+            out[k[len("ZAHIR_CLIENT_"):].lower().replace("_", ".")] = v.strip()
+    for item in re.split(r"[\n,;]+", env.get("ZAHIR_CLIENTS") or ""):
+        host, _, client = item.partition("=")                 # "=" di ujung base64 tetap utuh
+        host = re.sub(r"^https?://", "", host.strip().lower()).split("/")[0].split(":")[0]
+        if host and client.strip():
+            out[host] = client.strip()
+    return out
+
+
+CLIENTS = read_clients(os.environ)
 
 
 class ApiError(Exception):
@@ -211,10 +225,10 @@ def is_demo(b):
 
 
 def client_note(host):
-    """Beri tahu apakah env client khusus server ini terbaca (nilainya tidak pernah ditampilkan)."""
+    """Beri tahu apakah client khusus server ini terbaca (nilainya tidak pernah ditampilkan)."""
     name = host.split(":")[0].lower()
-    env = "ZAHIR_CLIENT_" + name.upper().replace(".", "_")
-    return f" Client khusus {name}: " + ("terpakai." if CLIENTS.get(name) else f"BELUM terbaca (env {env}), memakai client bawaan.")
+    return f" Client khusus {name}: " + ("terpakai." if CLIENTS.get(name) else
+                                         "BELUM terbaca (tambahkan di env ZAHIR_CLIENTS), memakai client bawaan.")
 
 
 def login_error(failures, note=""):

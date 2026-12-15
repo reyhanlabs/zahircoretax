@@ -260,7 +260,7 @@ def test_pesan_login_menyebut_client_dan_alamat(client, monkeypatch):
     monkeypatch.setattr(core, "login", salah)
     r = client.post("/api/login", json={"server": "go.zahirerp.com", "email": "a@b.co", "password": "x"})
     msg = r.get_json()["error"]
-    assert "tidak membalas seperti API Zahir" in msg and "ZAHIR_CLIENT_GO_ZAHIRERP_COM" in msg
+    assert "tidak membalas seperti API Zahir" in msg and "ZAHIR_CLIENTS" in msg
 
 
 def test_alamat_server_nakal_ditolak(client):
@@ -424,3 +424,9 @@ def test_isian_user_divalidasi():
     r = _app.app.test_client().post("/api/preview", json=base, headers={"Authorization": "Bearer demo"}).get_json()
     text = " | ".join(r["faktur"][0]["issues"])
     assert "negara" in text and "diawali NPWP pembeli" in text
+
+
+def test_read_clients():
+    env = {"ZAHIR_CLIENT_B64": "umum", "ZAHIR_CLIENT_DEMO_ZAHIRERP_COM": "lama", "ZAHIR_CLIENT_GO_ZAHIRERP_COM": "go",
+           "ZAHIR_CLIENTS": "demo.zahirerp.com=YWJj==\r\nhttps://ERP.nama-klien.com:8443/ = ZGVm= ; rusak,kosong.com=\n"}
+    assert web.read_clients(env) == {"demo.zahirerp.com": "YWJj==", "go.zahirerp.com": "go", "erp.nama-klien.com": "ZGVm="}
