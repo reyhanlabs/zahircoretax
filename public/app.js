@@ -109,9 +109,14 @@ async function enter(r) {
   if (r.note) toast("Daftar perusahaan tidak tersedia: " + r.note, true);
 }
 function renderCompanies() {
-  const q = $("coQ").value.trim().toLowerCase();
-  const list = S.companies.filter(c => (c.name + " " + c.slug).toLowerCase().includes(q));
-  $("coCount").textContent = list.length + " perusahaan";
+  const q = $("coQ").value.trim().toLowerCase(), sel = $("coStatus"), keep = sel.value;
+  const statuses = [...new Set(S.companies.map(c => c.status || "(tanpa status)"))].sort();
+  sel.innerHTML = `<option value="">Semua status (${S.companies.length})</option>` + statuses.map(x =>
+    `<option value="${esc(x)}">${esc(x)} (${S.companies.filter(c => (c.status || "(tanpa status)") === x).length})</option>`).join("");
+  sel.value = statuses.includes(keep) ? keep : "";
+  sel.hidden = statuses.length < 2;                                   // satu status saja: filter tidak berguna
+  const list = S.companies.filter(c => (c.name + " " + c.slug).toLowerCase().includes(q) && (!sel.value || (c.status || "(tanpa status)") === sel.value));
+  $("coCount").textContent = list.length + (list.length === S.companies.length ? " perusahaan" : ` dari ${S.companies.length} perusahaan`);
   $("coBody").innerHTML = list.map(c => `<tr><td><strong>${esc(c.name)}</strong><div class="muted">${esc(c.slug)}</div></td>
     <td>${c.status ? `<span class="badge ${c.status === "Active" ? "ok" : "info"}">${esc(c.status)}</span>` : ""}</td>
     <td>${esc((c.expired || "").slice(0, 10))}</td><td class="r"><button class="btn" data-open="${esc(c.slug)}">Buka Data ›</button></td></tr>`).join("")
@@ -798,6 +803,7 @@ document.addEventListener("change", e => {
 });
 
 $("coQ").addEventListener("input", () => { delete S.page["co:0"]; renderCompanies(); });
+$("coStatus").addEventListener("change", renderCompanies);
 // isian wajib yang berada di tab tersembunyi: buka tabnya supaya pesan browser terlihat
 document.addEventListener("invalid", e => reveal(e.target), true);
 let typing;

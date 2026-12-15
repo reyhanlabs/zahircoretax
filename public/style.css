@@ -279,3 +279,6 @@ canvas.atoms.fixed{position:fixed;z-index:-1}
   #companies .card.list>.scroller{flex:1;min-height:0;overflow:auto}
 }
 @media (max-width:600px){#companies .scroller.all{max-height:60vh;overflow:auto}}
+#companies .between>.row{flex-wrap:nowrap;gap:8px;align-items:center}
+#coStatus{width:190px;flex:none}
+@media (max-width:600px){#companies .between>.row{flex-wrap:wrap}#coStatus,#coQ{width:100%!important}}
