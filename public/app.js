@@ -339,6 +339,21 @@ function guideView() {
     ${body}</div>`;
 }
 
+// satu baris barang/jasa di Cek & Lengkapi
+function lineRow(d, i) {
+  const name = d["Nama Barang Jasa"] || "";
+  const info = [d["Satuan Zahir"] && `Satuan Zahir: ${d["Satuan Zahir"]}`, d["Pajak Zahir"] && `Pajak di Zahir: ${d["Pajak Zahir"]}`, d.Kurs && d.Kurs !== 1 && `Kurs: ${money(d.Kurs)}`].filter(Boolean).join(" · ");
+  const other = String(d["Teks Zahir"] || "").split(" · ").filter(t => t && !name.includes(t.slice(t.indexOf(": ") + 2)));   // yang belum masuk ke nama
+  const note = other.length ? `Teks di baris Zahir: ${other.join(" · ")}` : d["Teks Terbaca"] === false ? "Deskripsi baris tidak bisa dibaca dari database ini."
+    : !name && !d["Teks Zahir"] ? "Baris ini tidak punya teks deskripsi di database." : "";
+  return [`<div>${!name || (S.itemEdits[d.key] || {}).name ? `<input data-line="${i}" data-k="name" value="${esc(name)}" placeholder="Isi nama barang/jasa" aria-label="Nama barang/jasa">` : `<strong>${esc(name)}</strong>`}
+      ${info || note ? `<small>${esc([info, note].filter(Boolean).join(" · "))}</small>` : ""}</div>`,
+    `<select data-line="${i}" data-k="opt" aria-label="Jenis">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`,
+    `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}" aria-label="Kode barang/jasa">`,
+    `<select data-line="${i}" data-k="unit" aria-label="Satuan Coretax">${options(UNITS.map(([c, n]) => [c, `${c} ${n}`]), d["Nama Satuan Ukur"])}</select>`,
+    ...["Jumlah Barang Jasa", "Harga Satuan", "Total Diskon", "DPP", "DPP Nilai Lain", "PPN"].map(k => money(d[k]))];
+}
+
 const VIEWS = {
   help: ["Panduan", () => guideView()],
 
@@ -378,11 +393,11 @@ const VIEWS = {
     S.current = f.id;
     const lines = linesOf(f), trx = f["Kode Transaksi"];
     const at = list.indexOf(f);
-    return `<div class="stack"><div class="card row">${field(`Faktur ${at + 1} dari ${list.length}`, select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}
-        <button type="button" class="btn o" data-go="${esc(list[at - 1]?.id || "")}" ${at ? "" : "disabled"}>‹ Sebelumnya</button>
-        <button type="button" class="btn o" data-go="${esc(list[at + 1]?.id || "")}" ${at < list.length - 1 ? "" : "disabled"}>Berikutnya ›</button></div>
+    return `<div class="stack review-view"><div class="card filterbar">${field(`Faktur ${at + 1} dari ${list.length}`, select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}
+        <button type="button" class="btn o s" data-go="${esc(list[at - 1]?.id || "")}" ${at ? "" : "disabled"}>‹ Sebelumnya</button>
+        <button type="button" class="btn o s" data-go="${esc(list[at + 1]?.id || "")}" ${at < list.length - 1 ? "" : "disabled"}>Berikutnya ›</button>${f.issues.length ? "" : `<span class="badge ok">Sudah lengkap</span>`}</div>
       ${nsfpOf(f) ? `<div class="note good">Nomor faktur pajak: <b>${esc(nsfpOf(f).nsfp)}</b>. Faktur ini sudah ada di Coretax, jangan diimpor lagi.</div>` : ""}
-      ${f.issues.length ? `<div class="note"><b>Perlu dilengkapi:</b><br>${f.issues.map(esc).join("<br>")}</div>` : `<div class="note good">Faktur ini sudah lengkap.</div>`}
+      ${f.issues.length ? `<div class="note issues"><b>Perlu dilengkapi:</b> ${f.issues.map(esc).join(" · ")}</div>` : ""}
       <form id="invoice" class="stack">
       ${tabs("review", [["umum", "Transaksi &amp; Pembeli", `<div class="card stack"><div class="between"><h2>Transaksi</h2><button type="button" class="btn o s" data-view="help" data-guide="pk">Arti kolom dan kode ›</button></div>
         <div class="grid">${field("Kode transaksi", select("trx", trxList(), trx))}
@@ -395,18 +410,13 @@ const VIEWS = {
           ${field("ID TKU pembeli", input("tku", f["ID TKU Pembeli"]))}
           ${field("Nomor dokumen (selain NPWP/NIK)", input("docno", f["Nomor Dokumen"]))}
           ${field("Kode negara", input("country", f["Negara Pembeli"], 'maxlength="3" placeholder="IDN"'))}</div></div>`],
-      ["barang", `Barang / jasa (${lines.length})`, `<div class="card stack">
-        <div data-pager="3" class="stack">${lines.map((d, i) => `<div class="line"><div><strong>${esc(d["Nama Barang Jasa"] || "(tanpa nama)")}</strong>${d["Satuan Zahir"] ? ` <span class="muted">· Satuan Zahir: ${esc(d["Satuan Zahir"])}</span>` : ""}${d["Pajak Zahir"] ? ` <span class="muted">· Pajak di Zahir: ${esc(d["Pajak Zahir"])}</span>` : ""}${d.Kurs && d.Kurs !== 1 ? ` <span class="muted">· Kurs: ${money(d.Kurs)}</span>` : ""}</div>
-          ${d["Teks Zahir"] ? `<div class="muted">Teks di baris Zahir: ${esc(d["Teks Zahir"])}</div>` : d["Teks Terbaca"] === false ? `<div class="muted">Deskripsi baris tidak bisa dibaca dari database ini.</div>` : !d["Nama Barang Jasa"] ? `<div class="muted">Baris ini tidak punya teks deskripsi di database.</div>` : ""}
-          ${!d["Nama Barang Jasa"] || (S.itemEdits[d.key] || {}).name ? field("Nama barang/jasa", `<input data-line="${i}" data-k="name" value="${esc(d["Nama Barang Jasa"])}">`) : ""}
-          <div class="grid">${field("Jenis", `<select data-line="${i}" data-k="opt">${options([["A","Barang"],["B","Jasa"]], d["Barang/Jasa"])}</select>`)}
-            ${field("Kode barang/jasa", `<input data-line="${i}" data-k="code" value="${esc(d["Kode Barang Jasa"])}">`)}
-            ${field("Satuan Coretax", `<select data-line="${i}" data-k="unit">${options(UNITS.map(([c, n]) => [c, `${c} ${n}`]), d["Nama Satuan Ukur"])}</select>`)}</div>
-          <dl class="nums">${[["Qty", d["Jumlah Barang Jasa"]], ["Harga", d["Harga Satuan"]], ["Diskon", d["Total Diskon"]], ["DPP", d.DPP], ["DPP nilai lain", d["DPP Nilai Lain"]], ["PPN", d.PPN]]
-            .map(([n, v]) => `<div><dt>${n}</dt><dd>${money(v)}</dd></div>`).join("")}</dl></div>`).join("")}</div>
-        <dl class="nums total">${[["Total DPP", f.dpp], ["Total DPP nilai lain", f.other], ["Total PPN", f.ppn]].map(([n, v]) => `<div><dt>${n}</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
-        ${(S.settings.dpp_lain_codes || []).includes(trx) ? `<div class="note">PPN = ${money(S.settings.vat_rate)}% × DPP nilai lain. DPP nilai lain = 11/12 × DPP, jadi PPN efektifnya ${money(Math.round(S.settings.vat_rate * 11 / 12 * 100) / 100)}% dari DPP.</div>` : ""}
-        <p class="muted">Jenis, kode, dan satuan diingat per nama barang/jasa untuk faktur berikutnya.</p></div>`]])}
+      ["barang", `Barang / jasa (${lines.length})`, `<div class="card list">
+        <div class="between"><div class="count"><h2>Barang / jasa</h2><span class="muted">Jenis, kode, dan satuan diingat per nama.</span></div>
+          <label class="per">Baris per halaman <select id="per">${options([["100","100"],["200","200"]], String(S.per))}</select></label></div>
+        <div class="scroller lines">${table([["Nama barang/jasa"],["Jenis"],["Kode"],["Satuan Coretax"],["Qty","r"],["Harga (Rp)","r"],["Diskon","r"],["DPP","r"],["DPP nilai lain","r"],["PPN","r"]],
+          lines.map((d, i) => lineRow(d, i)))}</div>
+        <div class="listfoot">${[["Total DPP", f.dpp], ["Total DPP nilai lain", f.other], ["Total PPN", f.ppn]].map(([n, v]) => `<span>${n} <b>${money(v)}</b></span>`).join("")}
+          ${(S.settings.dpp_lain_codes || []).includes(trx) ? `<span class="warn" title="DPP nilai lain = 11/12 × DPP">PPN ${money(S.settings.vat_rate)}% × DPP nilai lain (efektif ${money(Math.round(S.settings.vat_rate * 11 / 12 * 100) / 100)}%)</span>` : ""}</div></div>`]])}
       <div class="actions"><button type="button" class="btn d" id="reset">Hapus koreksi</button><span class="grow"></span>
         <button class="btn">Simpan</button><button class="btn b" id="next">Simpan &amp; ke Generate XML ›</button></div></form></div>`;
   }],
@@ -730,7 +740,11 @@ document.addEventListener("change", e => {
   if (t.id === "d1") { S.f1 = t.value; return; }
   if (t.id === "d2") { S.f2 = t.value; return; }
   if (t.id === "show") { S.show = t.value; return go("data"); }
-  if (t.id === "per") { S.per = +t.value; store.set("per", S.per); S.page = {}; go("data"); return $("view").querySelector(".scroller")?.scrollTo(0, 0); }
+  if (t.id === "per") {
+    S.per = +t.value; store.set("per", S.per); S.page = {};
+    $("view").querySelectorAll(".pager").forEach(x => x.remove()); $("view").querySelectorAll(".off").forEach(x => x.classList.remove("off"));
+    paginate($("view"), S.view); return $("view").querySelectorAll(".scroller").forEach(x => x.scrollTo(0, 0));
+  }
   if (t.id === "pick") { const id = t.value; return leave().then(yes => { if (yes) { S.current = id; go("review"); } else t.value = S.current; }); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
@@ -755,7 +769,7 @@ $("coQ").addEventListener("input", () => { delete S.page["co:0"]; renderCompanie
 document.addEventListener("invalid", e => reveal(e.target), true);
 let typing;
 document.addEventListener("input", e => { if (e.target.id !== "q") return; S.q = e.target.value; clearTimeout(typing); typing = setTimeout(() => S.view === "data" && search(), 200); });
-document.addEventListener("input", e => { if (e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
+document.addEventListener("input", e => { if (e.target.id !== "per" && e.target.closest("#invoice, #settings, #units")) S.dirty = true; });
 window.addEventListener("beforeunload", e => { if (S.dirty) e.preventDefault(); });
 $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnLogin"), async () => {
   const r = await api("/api/login", {server:$("server").value, client:$("client").value.trim(), slug:$("loginSlug").value, email:$("email").value, password:$("password").value});

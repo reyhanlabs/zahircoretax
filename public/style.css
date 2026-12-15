@@ -196,3 +196,32 @@ dialog#ask::backdrop{background:rgba(20,34,56,.55)}
 .loading{display:flex;gap:12px;align-items:center}.loading span:nth-child(2){flex:1}
 .spin{width:18px;height:18px;flex:none;border-radius:50%;border:3px solid var(--l);border-top-color:var(--p);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* Cek & Lengkapi: tabel barang/jasa seperti daftar penjualan */
+.lines td{font-size:13px}
+.lines input,.lines select{height:30px;padding:0 6px;font-size:13px}
+.lines td select{min-width:0}
+.lines td:nth-child(1){min-width:200px}
+.lines td:nth-child(2) select{width:88px}
+.lines td:nth-child(3) input{width:82px}
+.lines td:nth-child(4) select{width:140px}
+.lines small{display:block;color:var(--s);line-height:1.35}
+.issues{max-height:64px;overflow:auto}
+@media screen and (min-width:761px){
+#view .review-view{height:calc(100vh - 81px);min-height:470px;gap:8px}
+.review-view>*,.review-view>form>*{flex:none}
+.review-view>form{flex:1;min-height:0;gap:8px}
+.review-view>form>.panel:not([data-off]){flex:1;min-height:0}
+.review-view>form>.panel[data-panel="review:umum"]{overflow:auto}
+.review-view>form>.panel[data-panel="review:umum"]>*{flex:none}
+.review-view .panel>.card.list{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:8px 14px}
+.lines th,.lines td{padding:2px 5px}
+.lines input,.lines select{height:28px}
+.review-view>.note,.review-view .note.issues{padding:4px 12px}
+.review-view>.filterbar .badge{flex:none}
+.review-view .tabs button{padding-top:5px;padding-bottom:5px;margin-top:0}
+.review-view .panel>.card.list{padding:6px 14px}
+.review-view .actions{position:static;padding:5px 14px;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+.review-view .actions .btn{height:32px}
+.review-view .listfoot{padding-top:4px}
+}
+@media screen and (max-width:600px){.lines td input,.lines td select{max-width:65%}.lines td:nth-child(1){min-width:0}}
