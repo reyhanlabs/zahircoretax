@@ -58,7 +58,7 @@ aside nav button[aria-current=page]{background:var(--side2)}
 #view{padding:14px 20px}
 #view h1{font-size:17px}
 pre{margin:0;background:#22324D;color:#E6EDF7;border-radius:4px;padding:16px;font-size:12px;line-height:1.45;overflow:auto;max-height:min(480px,55vh)}
-#toast{position:fixed;z-index:5;right:20px;bottom:84px;max-width:min(460px,90vw);background:#22324D;color:#fff;border-radius:6px;padding:12px 18px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#toast{position:fixed;z-index:6;right:20px;top:60px;max-width:min(460px,90vw);background:#22324D;color:#fff;border-radius:6px;padding:12px 18px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 #toast.err{background:#8E1F19}
 .note{background:#FFF6E0;border-radius:4px;padding:8px 14px;line-height:1.5}
 h2{margin:0;font-size:15px}
@@ -157,3 +157,27 @@ aside>nav{position:sticky;top:0;z-index:5;background:var(--side);padding:6px 8px
 .bar{top:46px}
 #title{display:none}
 }
+/* halaman setup */
+.setup{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
+.setup label.f{flex:none}.setup .two{grid-column:span 2}
+@media(max-width:1000px){.setup{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.setup{grid-template-columns:1fr}.setup .two{grid-column:auto}}
+/* daftar faktur ringkas supaya baris yang terlihat lebih banyak */
+.filterbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+#view .filterbar{padding:8px 14px}
+.filterbar label.f{flex:1 1 200px;flex-direction:row;align-items:center;gap:8px;white-space:nowrap}
+.filterbar input,.filterbar select{height:32px;min-width:0}
+.filterbar .btn{height:32px}
+.count{display:flex;gap:10px;align-items:baseline}
+.listfoot{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:12px;padding-top:6px}
+.listfoot .warn{color:#8A5A00}
+.listfoot .pager{margin-left:auto;padding:0}
+@media screen and (min-width:761px){
+#view .list-view{gap:8px}
+.list-view>.card.list{padding:8px 14px}
+.list .between{margin-bottom:4px}
+.list td{padding:3px 8px}.list th{padding:6px 8px}
+.list .btn.s,.listfoot .btn.s{height:28px}
+.list-view input[type=checkbox]{width:16px;height:16px;vertical-align:middle}
+}
+@media screen and (max-width:600px){.filterbar label.f{flex:1 1 100%;justify-content:space-between}.filterbar input,.filterbar select{width:62%}}

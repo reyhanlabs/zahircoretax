@@ -216,7 +216,7 @@ const GUIDE = [
   ["kendala", "Kendala yang sering muncul", "", `<dl class="faq">
     <dt>NPWP penjual belum 16 digit</dt><dd>Isi di Default &amp; Mapping, lalu klik Simpan pengaturan.</dd>
     <dt>Baris tanpa PPN di Zahir</dt><dd>Pilih perlakuannya di Default &amp; Mapping.</dd>
-    <dt>Ada faktur yang tidak muncul</dt><dd>Faktur draft atau belum disetujui di Zahir tidak diambil. Jumlahnya tertulis di atas daftar.</dd>
+    <dt>Ada faktur yang tidak muncul</dt><dd>Faktur draft atau belum disetujui di Zahir tidak diambil. Jumlahnya tertulis di bawah daftar.</dd>
     <dt>Daftar faktur kosong</dt><dd>Cek periode dan pilihan Status export.</dd>
     <dt>Data di Zahir sudah diubah tetapi belum berubah di sini</dt><dd>Klik Tampilkan untuk menarik data terbaru.</dd>
     <dt>Sesi berakhir atau token ditolak</dt><dd>Login ulang.</dd>
@@ -261,7 +261,8 @@ function paginate(root, prefix) {
     };
     box.reveal = el => draw(Math.floor(items.findIndex(x => x.contains(el)) / size));
     draw(S.page[key] || 0);
-    after.after(nav);
+    const foot = after.parentElement.querySelector(":scope > .listfoot");   // satu baris dengan keterangan daftar
+    foot ? foot.append(nav) : after.after(nav);
   });
 }
 // tampilkan tab dan halaman tempat sebuah isian berada
@@ -282,21 +283,23 @@ const VIEWS = {
     if (S.data) S.sel = new Set(rows.filter(f => S.sel.has(f.id)).map(f => f.id));   // yang terlihat = yang terpilih
     const ready = chosen().filter(f => !f.issues.length).length;
     const n = chosen().length;
-    return `<div class="stack list-view"><form class="card row" id="filter">
+    return `<div class="stack list-view"><form class="card filterbar" id="filter">
       ${field("Dari tanggal", input("d1", S.f1 || S.d1, 'type="date" required'))}
       ${field("Sampai tanggal", input("d2", S.f2 || S.d2, 'type="date" required'))}
       ${field("Status export", select("show", [["pending","Belum diexport"],["done","Sudah diexport"],["all","Semua"]], S.show))}
       <button class="btn b">Tampilkan</button></form>
-      ${notes()}
-      <div class="card list"><div class="between"><div><h1>Faktur Penjualan</h1>
-          ${S.data ? `<div class="muted">Periode ${dmy(S.d1)} s/d ${dmy(S.d2)} · ${rows.length} faktur</div>` : ""}</div>
-        ${S.data ? `<div class="row"><label class="per">Baris per halaman <select id="per">${options([["100","100"],["200","200"]], String(S.per))}</select></label><button class="btn o" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
-          <button class="btn" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
+      <div class="card list"><div class="between"><div class="count"><h1>Faktur Penjualan</h1>
+          ${S.data ? `<span class="muted" title="Periode ${dmy(S.d1)} s/d ${dmy(S.d2)}">${rows.length} faktur</span>` : ""}</div>
+        ${S.data ? `<div class="row"><label class="per">Baris per halaman <select id="per">${options([["100","100"],["200","200"]], String(S.per))}</select></label><button class="btn o s" data-view="review" ${n ? "" : "disabled"}>Cek &amp; Lengkapi (${n})</button>
+          <button class="btn s" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
       ${!S.data ? `<p class="muted">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted">Tidak ada faktur untuk periode dan status export ini.</p>`
-        : `<div class="scroller">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
+        : `<div class="scroller">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua" ${rows.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Tanggal"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
         rows.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
-          `<div><button class="link" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button><div class="muted nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</div></div>`,
-          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `</div><p class="muted">Terpilih ${n} faktur: ${ready} siap diexport, ${n - ready} perlu dilengkapi.</p>`}</div></div>`;
+          `<button class="link nowrap" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button>`,
+          `<span class="nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</span>`,
+          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f), fixButton(f)])) + `</div>`}
+      <div class="listfoot">${S.data && rows.length ? `<span class="muted">Terpilih ${n}: ${ready} siap, ${n - ready} perlu dilengkapi.</span>` : ""}
+        ${S.data && S.data.notes.length ? `<span class="warn">${S.data.notes.map(esc).join(" ")}</span>` : ""}</div></div></div>`;
   }],
 
   review: ["Cek & Lengkapi", () => {
@@ -393,13 +396,20 @@ const VIEWS = {
     const s = S.settings;
     const units = unitNames(), fixes = Object.entries(S.itemEdits);
     return `<div class="stack">${tabs("defaults", [["umum", "Nilai default", `<form class="card stack" id="settings"><h1>Nilai default perusahaan</h1>
-      <div class="row">${field("NPWP penjual (16 digit)", input("npwp", s.npwp, "required"))}${field("ID TKU penjual (kosong = NPWP + 000000)", input("tku", s.tku))}</div>
-      <div class="row top">${field("Kode transaksi default", select("kode_trx", trxList(), s.kode_trx))}${field("Kode barang default", input("kode_a", s.kode_a))}
-        ${field("Kode jasa default", input("kode_b", s.kode_b))}${field("Tarif PPN (%)", input("vat_rate", s.vat_rate, 'type="number" min="0" max="100" step="0.01"') + `<small>Biarkan 12. Untuk barang dan jasa biasa (kode 04), PPN yang dibayar tetap 11% karena dikenakan atas 11/12 harga.</small>`)}</div>
-      <div class="row top">${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
+      <div class="setup">
+        <div class="two">${field("NPWP penjual (16 digit)", input("npwp", s.npwp, 'required autocomplete="off" inputmode="numeric"'))}</div>
+        <div class="two">${field("ID TKU penjual (kosongkan = NPWP + 000000)", input("tku", s.tku, 'autocomplete="off" inputmode="numeric"'))}</div>
+        ${field("Kode transaksi default", select("kode_trx", trxList(), s.kode_trx))}
+        ${field("Kode barang default", input("kode_a", s.kode_a))}
+        ${field("Kode jasa default", input("kode_b", s.kode_b))}
+        ${field("Tarif PPN (%)", input("vat_rate", s.vat_rate, 'type="number" min="0" max="100" step="0.01"'))}
+        ${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
         ${field("Baris tanpa PPN di Zahir", select("nontax", [["","Tahan fakturnya"],["lewati","Jangan ikutkan barisnya"],["kena","Tetap dikenai PPN"]], s.nontax))}
         ${field("Harga jual di Zahir", select("incl", [["0","Belum termasuk PPN"],["1","Sudah termasuk PPN"]], s.price_incl_tax ? "1" : "0"))}
-        ${field("Kode yang memakai DPP nilai lain (pisahkan koma)", input("dpp_lain", s.dpp_lain_codes.join(", ")) + `<small>Untuk kode di sini: PPN = tarif × (11/12 × harga setelah diskon). Umumnya hanya 04.</small>`)}</div>
+        ${field("Kode dengan DPP nilai lain", input("dpp_lain", s.dpp_lain_codes.join(", ")))}
+      </div>
+      <div class="note"><b>Tarif PPN:</b> biarkan 12. Untuk barang dan jasa biasa (kode 04), PPN yang dibayar tetap 11% karena dikenakan atas 11/12 harga.<br>
+        <b>Kode dengan DPP nilai lain:</b> PPN = tarif × (11/12 × harga setelah diskon). Umumnya hanya 04; bila lebih dari satu, pisahkan dengan koma.</div>
       </form>`],
       ["satuan", `Mapping satuan (${units.length})`, 
       `<form class="card stack" id="units"><h1>Mapping satuan</h1>
