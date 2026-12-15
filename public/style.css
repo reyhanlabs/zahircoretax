@@ -282,3 +282,5 @@ canvas.atoms.fixed{position:fixed;z-index:-1}
 #companies .between>.row{flex-wrap:nowrap;gap:8px;align-items:center}
 #coStatus{width:190px;flex:none}
 @media (max-width:600px){#companies .between>.row{flex-wrap:wrap}#coStatus,#coQ{width:100%!important}}
+#coBody tr{cursor:pointer;user-select:none}
+#coBody tr:hover{background:#EAF4FA}

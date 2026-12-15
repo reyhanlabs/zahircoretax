@@ -804,6 +804,13 @@ document.addEventListener("change", e => {
 
 $("coQ").addEventListener("input", () => { delete S.page["co:0"]; renderCompanies(); });
 $("coStatus").addEventListener("change", renderCompanies);
+// klik dua kali pada baris = buka data perusahaan itu
+$("coBody").addEventListener("dblclick", e => {
+  const btn = e.target.closest("tr")?.querySelector("[data-open]");
+  if (!btn || btn.disabled) return;
+  getSelection()?.removeAllRanges();                                    // teks yang ikut terblok dibersihkan
+  run(btn, () => openCompany(btn.dataset.open));
+});
 // isian wajib yang berada di tab tersembunyi: buka tabnya supaya pesan browser terlihat
 document.addEventListener("invalid", e => reveal(e.target), true);
 let typing;
