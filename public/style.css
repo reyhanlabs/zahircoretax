@@ -284,3 +284,8 @@ canvas.atoms.fixed{position:fixed;z-index:-1}
 @media (max-width:600px){#companies .between>.row{flex-wrap:wrap}#coStatus,#coQ{width:100%!important}}
 #coBody tr{cursor:pointer;user-select:none}
 #coBody tr:hover{background:#EAF4FA}
+.pw{position:relative;display:block}
+.pw input{width:100%;padding-right:44px}
+.pw .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:34px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:#5F7488;border-radius:6px;cursor:pointer;padding:0}
+.pw .eye:hover{background:#EAF4FA;color:var(--p,#2277AA)}
+.pw .eye:focus-visible{outline:2px solid #2B8ACB;outline-offset:1px}

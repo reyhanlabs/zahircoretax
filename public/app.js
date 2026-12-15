@@ -804,6 +804,25 @@ document.addEventListener("change", e => {
 
 $("coQ").addEventListener("input", () => { delete S.page["co:0"]; renderCompanies(); });
 $("coStatus").addEventListener("change", renderCompanies);
+// kata sandi: tombol mata untuk melihat / menyembunyikan
+const EYE = {on:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  off:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18.5 18.5 0 0 1 5.06-5.94M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>'};
+function setEye(show) {
+  $("password").type = show ? "text" : "password";
+  $("pwEye").innerHTML = show ? EYE.off : EYE.on;
+  const t = show ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
+  $("pwEye").setAttribute("aria-label", t); $("pwEye").title = t;
+}
+setEye(false);
+$("pwEye").addEventListener("click", () => { setEye($("password").type === "password"); $("password").focus(); });
+// server yang pernah dipakai disarankan saat mengetik (tersimpan di browser ini; tanpa kata sandi)
+function serverHistory() { const v = store.get("servers", []); return Array.isArray(v) ? v : []; }
+function renderServers() { $("serverList").innerHTML = serverHistory().map(x => `<option value="${esc(x)}"></option>`).join(""); }
+function rememberServer(v) {
+  const x = String(v || "").trim().toLowerCase(); if (!x) return;
+  store.set("servers", [x, ...serverHistory().filter(y => y !== x)].slice(0, 12)); renderServers();
+}
+renderServers();
 // klik dua kali pada baris = buka data perusahaan itu
 $("coBody").addEventListener("dblclick", e => {
   const btn = e.target.closest("tr")?.querySelector("[data-open]");
@@ -821,7 +840,7 @@ $("loginForm").addEventListener("submit", e => { e.preventDefault(); run($("btnL
   let r;
   try { r = await api("/api/login", {server:$("server").value, client:$("client").value.trim(), slug:$("loginSlug").value, email:$("email").value, password:$("password").value}); }
   catch (err) { showAdv(true); throw err; }
-  store.set("server", $("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); store.set(clientKey(), $("client").value.trim()); await enter(r);
+  store.set("server", $("server").value); rememberServer($("server").value); store.set("email", $("email").value); store.set("loginSlug", $("loginSlug").value); store.set(clientKey(), $("client").value.trim()); await enter(r);
 }); });
 $("btnDemo").addEventListener("click", e => run(e.target, async () => enter(await api("/api/demo", {}))));
 $("manualForm").addEventListener("submit", e => { e.preventDefault(); run(null, () => openCompany($("manualSlug").value.trim().toLowerCase())); });

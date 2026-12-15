@@ -22,7 +22,7 @@
   <div class="side-form">
     <form class="box" id="loginForm">
       <div><h1>Masuk</h1><div class="muted">Gunakan akun Zahir ERP Anda.</div></div>
-      <label class="f">Server<input id="server" autocomplete="url"></label>
+      <label class="f">Server<input id="server" autocomplete="url" list="serverList" spellcheck="false"><datalist id="serverList"></datalist></label>
       <div id="advAll" class="stack" hidden>
         <div class="muted">Pengaturan tambahan. Isi hanya bila login ditolak.</div>
       <details class="adv" id="adv"><summary>Client header (opsional)</summary>
@@ -31,7 +31,7 @@
       <label class="f">Nama database (opsional, untuk server ERP)<input id="loginSlug" placeholder="namadata.zahironline.com"></label>
       </div>
       <label class="f">Email<input id="email" type="email" autocomplete="username" required></label>
-      <label class="f">Kata sandi<input id="password" type="password" autocomplete="current-password" required></label>
+      <label class="f">Kata sandi<span class="pw"><input id="password" type="password" autocomplete="current-password" required><button type="button" class="eye" id="pwEye" aria-label="Tampilkan kata sandi" title="Tampilkan kata sandi"></button></span></label>
       <button class="btn" id="btnLogin">Masuk</button>
       <button class="btn o" type="button" id="btnDemo" hidden>Coba dengan data contoh</button>
       <div class="muted">Kata sandi diteruskan ke server Zahir dan tidak disimpan.</div>
