@@ -55,7 +55,7 @@ aside nav button[aria-current=page]{background:var(--side2)}
 .who{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;overflow-wrap:anywhere}
 .main{flex:999 1 640px;min-width:0}
 .bar{position:sticky;top:0;z-index:4;background:#fff;min-height:52px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:8px 20px;box-shadow:0 1px 3px rgba(0,0,0,.08);font-size:16px}
-#view{padding:14px 20px;max-width:1200px}
+#view{padding:14px 20px}
 #view h1{font-size:17px}
 pre{margin:0;background:#22324D;color:#E6EDF7;border-radius:4px;padding:16px;font-size:12px;line-height:1.45;overflow:auto;max-height:min(480px,55vh)}
 #toast{position:fixed;z-index:5;right:20px;bottom:84px;max-width:min(460px,90vw);background:#22324D;color:#fff;border-radius:6px;padding:12px 18px;line-height:1.5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
@@ -91,7 +91,9 @@ h2{margin:0;font-size:15px}
 #view td select{min-width:0;max-width:65%}
 .actions .btn{flex:1 1 auto;white-space:normal;height:auto;min-height:40px}.grow{display:none}
 }
-.guide .card{max-width:860px;width:100%;line-height:1.7;scroll-margin-top:12px}
+.guide .card{width:100%;line-height:1.55}
+.guide td{padding:3px 8px;line-height:1.35;font-size:13px}.guide th{padding:5px 8px}
+.guide .note{font-size:13px;padding:6px 12px}
 .guide .btn.s{height:auto;min-height:32px;white-space:normal}
 .guide ol,.guide ul{margin:0;padding-left:22px}
 .guide p{margin:0}
@@ -117,3 +119,18 @@ label.f small{font-size:12px;font-weight:400;line-height:1.45}
 #view .all tr.off{display:table-row}
 .scroll{max-height:30vh;overflow:auto}
 @media print{.panel[data-off]{display:flex}#view tr.off{display:table-row}.off{display:block}}
+/* Panduan & Keterangan: pas satu layar penuh; daftar bagian di kiri, isi di kanan */
+@media screen and (min-width:761px){
+.guide{display:grid;grid-template-columns:200px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:calc(100vh - 81px)}
+.guide>.card{grid-column:1/-1;padding:8px 14px;gap:6px}
+.guide>.card .between{margin-bottom:0}
+.guide>.tabs{grid-column:1;grid-row:2;flex-direction:column;flex-wrap:nowrap;justify-content:flex-start;gap:2px;border:0;background:#fff;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.06);padding:6px;overflow-y:auto}
+.guide>.tabs button{text-align:left;margin:0;padding:6px 10px;font-size:13px;border:0;border-left:3px solid transparent;line-height:1.35}
+.guide>.tabs button[aria-selected=true]{background:var(--bg);border-left-color:var(--p)}
+.guide>.panel{grid-column:2;grid-row:2;min-height:0}
+.guide>.panel>.card{flex:1;min-height:0;overflow:auto;padding:10px 16px;gap:8px}
+.guide>.panel>.card>*{flex:none}
+.guide>.panel thead th{position:sticky;top:-10px;background:#fff}
+}
+.guide-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.guide-head .note{flex:1 1 320px}

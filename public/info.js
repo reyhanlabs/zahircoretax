@@ -69,8 +69,8 @@ function infoView() {
     ["pembeli", "Kolom pembeli", fields(INFO_HEADER.slice(10))],
     ["barang", "Kolom barang/jasa", fields(INFO_ITEM)]];
   return `<div class="stack guide">
-    <div class="card stack"><div class="between"><h1>Keterangan Faktur Pajak Keluaran</h1><button class="btn o s noprint" id="print">Cetak / PDF</button></div>
-      <div class="note">Ringkasan, bukan salinan dokumen resmi (disusun dari PER-11/PJ/2025, PMK 131/2024, dan format XML DJP). Untuk kepastian, lihat
-        <a href="https://pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml" target="_blank" rel="noopener">halaman template DJP</a> atau hubungi Kring Pajak 1500200.</div></div>
+    <div class="card stack"><div class="guide-head"><h1>Keterangan Faktur Pajak Keluaran</h1>
+      <div class="note">Ringkasan, bukan salinan dokumen resmi (PER-11/PJ/2025, PMK 131/2024, format XML DJP). Untuk kepastian, lihat
+        <a href="https://pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml" target="_blank" rel="noopener">halaman template DJP</a> atau hubungi Kring Pajak 1500200.</div><button class="btn o s noprint" id="print">Cetak / PDF</button></div></div>
     ${tabs("info", cards.map(([id, title, body]) => [id, title, `<div class="card stack"><h2>${title}</h2>${body}</div>`]))}</div>`;
 }
