@@ -73,7 +73,7 @@ const exported = f => S.done.has(f.id) || !!nsfpOf(f);
 const labelOf = h => h.startsWith("<") ? "" : h;                 // judul kolom, dipakai di layar HP
 const notes = () => S.data && S.data.notes.length ? `<div class="note">${S.data.notes.map(esc).join("<br>")}</div>` : "";
 const tblAll = (...a) => `<div class="scroller all">${table(...a)}</div>`;
-const tbl = (...a) => `<div class="scroller all box">${table(...a)}</div>`;   // tabel dengan batas tinggi, semua baris tampil
+const tbl = (...a) => `<div class="scroller all capped">${table(...a)}</div>`;   // tabel dengan batas tinggi, semua baris tampil
 const table = (heads, rows, foot) => `<table><thead><tr>${heads.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead><tbody>${
   rows.map(r => `<tr>${r.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${heads.length}" class="muted">Belum ada data.</td></tr>`
   }</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<td class="${heads[i][1] || ""}" data-l="${c === "" ? "" : esc(labelOf(heads[i][0]))}">${c}</td>`).join("")}</tr></tfoot>` : ""}</table>`;
