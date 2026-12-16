@@ -305,3 +305,29 @@ aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
 .logv h3{margin:0 0 4px;font-size:15px}.logv ul{margin:0 0 12px}
 .badge-now{display:inline-block;background:#dcf5e5;color:#116b3a;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;vertical-align:middle}
 .chk{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+
+/* Panduan: header satu baris, isi lebih lega dan mudah dipindai */
+.guide-head{flex-wrap:wrap;gap:8px 8px}
+.guide-head h1{margin:0 8px 0 0}
+.guide-head #print{order:2;margin-left:auto}
+.guide-head .note{order:3;flex:1 1 100%;background:none;border:0;border-top:1px solid var(--l);border-radius:0;padding:8px 2px 0;color:var(--s);font-size:13px}
+.guide>.tabs{padding:8px;gap:3px}
+.guide>.tabs button{padding:8px 10px;border-radius:4px}
+.guide>.tabs button:hover{background:var(--bg)}
+.guide>.panel>.card{padding:18px 26px;gap:14px}
+.guide .gtitle{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--l)}
+.guide .gtitle h2{margin:0;font-size:20px}
+.guide .gbody{max-width:860px;display:flex;flex-direction:column;gap:14px;font-size:14.5px;line-height:1.65}
+.guide .gbody ol,.guide .gbody ul{padding-left:0;list-style:none;display:flex;flex-direction:column;gap:8px}
+.guide .gbody ol{counter-reset:g}
+.guide .gbody ol>li{counter-increment:g;position:relative;padding-left:36px}
+.guide .gbody ol>li::before{content:counter(g);position:absolute;left:0;top:1px;width:24px;height:24px;border-radius:50%;background:var(--p);color:#fff;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.guide .gbody ul>li{position:relative;padding-left:20px}
+.guide .gbody ul>li::before{content:"";position:absolute;left:5px;top:.7em;width:6px;height:6px;border-radius:50%;background:var(--p);opacity:.55}
+.guide .gbody>p{color:var(--s);background:var(--bg);border-radius:6px;padding:10px 14px}
+.guide .gbody h3{margin:0 0 8px;font-size:15px;color:var(--p)}
+.guide .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;max-width:none}
+.guide .fgrid section{border:1px solid var(--l);border-radius:8px;padding:12px 14px;background:#fff}
+.guide .fgrid ul{gap:6px;font-size:13.5px;line-height:1.5}
+@media (max-width:1100px){.guide .fgrid{grid-template-columns:1fr}}
+@media print{.guide{height:auto}.guide .fgrid section{break-inside:avoid}}

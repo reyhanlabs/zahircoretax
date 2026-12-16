@@ -2,6 +2,8 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.3.2", date: "2026-12-16", items: [
+    "Panduan dirapikan: header satu baris, langkah bernomor, isi lebih lega, dan Daftar fitur per menu tampil sebagai kartu dua kolom."]},
   {v: "1.3.1", date: "2026-12-16", items: [
     "Panduan: tambahan langkah pecah XML (ZIP) dan isi pembeli lewat Excel.",
     "Panduan: bagian baru Daftar fitur per menu."]},

@@ -279,48 +279,48 @@ const GUIDE = [
     <ul><li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
   ["fitur", "Daftar fitur per menu", "", `<p>Ringkasan semua menu dan fungsi di aplikasi ini.</p>
-    <h3>Halaman login</h3>
+    <div class="fgrid"><section><h3>Halaman login</h3>
     <ul><li>Masuk dengan alamat server, email, dan kata sandi Zahir ERP. Server yang pernah dipakai disarankan otomatis, dan ikon mata menampilkan kata sandi.</li>
     <li>Data sesi login hilang saat tab ditutup. <b>Kata sandi tidak pernah disimpan.</b></li>
-    <li>Tombol <b>Coba dengan data contoh</b> membuka perusahaan demo (50 faktur) tanpa akun, untuk berlatih.</li></ul>
-    <h3>Daftar perusahaan</h3>
+    <li>Tombol <b>Coba dengan data contoh</b> membuka perusahaan demo (50 faktur) tanpa akun, untuk berlatih.</li></ul></section>
+    <section><h3>Daftar perusahaan</h3>
     <ul><li>Semua database yang bisa diakses akun Anda, dalam satu daftar yang bisa digulir.</li>
     <li>Kotak cari dan <b>filter status data</b> mempersempit daftar. Klik dua kali atau tombol <b>Buka</b> untuk masuk.</li>
-    <li><b>Ganti perusahaan</b> dan <b>Keluar</b> selalu ada di kanan atas.</li></ul>
-    <h3>Pilih Transaksi</h3>
+    <li><b>Ganti perusahaan</b> dan <b>Keluar</b> selalu ada di kanan atas.</li></ul></section>
+    <section><h3>Pilih Transaksi</h3>
     <ul><li>Mengambil faktur penjualan yang sudah disetujui di Zahir pada periode yang dipilih. Draft tidak ikut.</li>
     <li>Cari, filter <b>Status export</b>, pilih 100 atau 200 baris per halaman, centang untuk memilih.</li>
     <li>Status tiap faktur: Siap, atau label merah bila masih ada yang kurang.</li>
-    <li>Tombol pintas ke Cek &amp; Lengkapi dan Generate XML.</li></ul>
-    <h3>Cek &amp; Lengkapi</h3>
+    <li>Tombol pintas ke Cek &amp; Lengkapi dan Generate XML.</li></ul></section>
+    <section><h3>Cek &amp; Lengkapi</h3>
     <ul><li>Tab <b>Transaksi &amp; Pembeli</b> dan <b>Barang / jasa</b>: kode transaksi, data pembeli (NPWP/NIK/paspor, TKU, alamat, email, negara), jenis, kode, dan satuan barang.</li>
     <li>Isian lama otomatis terisi dari master pelanggan Zahir. NPWP atau TKU yang kosong diisi nol sesuai aturan.</li>
     <li>Tombol <b>Keterangan Faktur PK</b> membuka penjelasan kode transaksi.</li>
-    <li>Hasil koreksi disimpan di browser dan dipakai lagi saat generate berikutnya. <b>Hapus koreksi</b> mengembalikan ke data Zahir.</li></ul>
-    <h3>Generate XML</h3>
+    <li>Hasil koreksi disimpan di browser dan dipakai lagi saat generate berikutnya. <b>Hapus koreksi</b> mengembalikan ke data Zahir.</li></ul></section>
+    <section><h3>Generate XML</h3>
     <ul><li>Preview isi XML sebelum diunduh, unduh XML (otomatis ZIP bila melebihi batas per file), dan unduh template Excel.</li>
     <li>Tombol <b>Coba di Simulasi</b> membawa file langsung ke Simulasi Upload.</li>
-    <li>Faktur yang belum lengkap tidak ikut diexport.</li></ul>
-    <h3>Simulasi Upload</h3>
+    <li>Faktur yang belum lengkap tidak ikut diexport.</li></ul></section>
+    <section><h3>Simulasi Upload</h3>
     <ul><li>Meniru alur impor Coretax: Impor Data, Monitoring XML, Upload Faktur, tanda tangan elektronik. Tidak ada yang dikirim ke DJP.</li>
     <li>Memeriksa file terhadap aturan format XML dan kelengkapan data. Keabsahan NPWP/NIK hanya bisa diperiksa DJP.</li>
-    <li>Nomor hasil simulasi berawalan <b>SIM-</b>.</li></ul>
-    <h3>Laporan</h3>
+    <li>Nomor hasil simulasi berawalan <b>SIM-</b>.</li></ul></section>
+    <section><h3>Laporan</h3>
     <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
     <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi.</li>
     <li><b>Rekonsiliasi dengan Coretax</b> dan <b>Rekonsiliasi ERP vs export</b>.</li>
-    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</li></ul>
-    <h3>Default &amp; Mapping</h3>
+    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</li></ul></section>
+    <section><h3>Default &amp; Mapping</h3>
     <ul><li><b>Nilai default</b>: NPWP dan TKU penjual, kode transaksi/barang/jasa, tarif PPN, cara hitung diskon, deskripsi baris, baris tanpa PPN, harga termasuk PPN, maksimal faktur per file XML.</li>
     <li><b>Mapping satuan</b>: satuan Zahir ke kode satuan Coretax.</li>
     <li><b>Data pembeli</b>: isi massal lewat Excel.</li>
-    <li><b>Cadangan</b>: unduh dan pulihkan semua pengaturan dan koreksi perusahaan.</li></ul>
-    <h3>Panduan</h3>
+    <li><b>Cadangan</b>: unduh dan pulihkan semua pengaturan dan koreksi perusahaan.</li></ul></section>
+    <section><h3>Panduan</h3>
     <ul><li><b>Cara pakai aplikasi</b> (halaman ini), <b>FAQ</b> per kategori, <b>Keterangan Faktur PK</b>, dan <b>Riwayat versi</b>.</li>
-    <li>Nomor versi tampil di bawah menu samping.</li></ul>
-    <h3>Tata letak</h3>
+    <li>Nomor versi tampil di bawah menu samping.</li></ul></section>
+    <section><h3>Tata letak</h3>
     <ul><li>Menu samping tetap di tempat saat halaman digulir. Dialog konfirmasi tampil di dalam aplikasi.</li>
-    <li>Latar animasi atom hanya hiasan dan tidak memengaruhi data.</li></ul>`],
+    <li>Latar animasi atom hanya hiasan dan tidak memengaruhi data.</li></ul></section></div>`],
   ["simpan", "Penyimpanan data", "", `<p>Aplikasi ini <b>tidak punya database sendiri</b> dan <b>tidak pernah mengubah data di Zahir</b>. Data faktur hanya dibaca (SELECT), lalu diolah di layar Anda.</p>
     <h3>Yang disimpan di browser Anda</h3>
     <p>Disimpan per perusahaan, di browser dan komputer yang dipakai:</p>
@@ -417,8 +417,7 @@ function guideView() {
     ? tabs("faq", FAQ.map(([id, title, qa]) => [id, `${title} <span class="muted">(${qa.length})</span>`, `<div class="card stack"><h2>${title}</h2><div class="faqlist">${qa.map(([q, a]) => `<details><summary>${q}</summary>${a}</details>`).join("")}</div></div>`]))
     : pk
     ? tabs("info", infoCards().map(([id, title, html]) => [id, title, `<div class="card stack"><h2>${title}</h2>${html}</div>`]))
-    : tabs("help", GUIDE.map(([id, title, view, html]) => [id, title, `<div class="card stack"><h2>${title}</h2>${html}
-      ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`]));
+    : tabs("help", GUIDE.map(([id, title, view, html]) => [id, title, `<div class="card stack"><div class="gtitle"><h2>${title}</h2>${view ? `<button class="btn b s noprint" data-view="${view}">Buka menu ini ›</button>` : ""}</div><div class="gbody">${html}</div></div>`]));
   return `<div class="stack guide">
     <div class="card stack"><div class="guide-head"><h1>Panduan</h1>${part("pakai", "Cara pakai aplikasi")}${part("faq", "FAQ")}${part("pk", "Keterangan Faktur PK")}${part("log", "Riwayat versi")}
       <div class="note">${mode === "log" ? `Versi berjalan: <b>${VERSION}</b>. Bila angkanya belum berubah setelah update, tekan Ctrl+F5.` : mode === "faq" ? "Pertanyaan yang sering muncul, per kategori. Klik pertanyaan untuk membuka jawabannya." : pk
