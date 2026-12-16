@@ -17,7 +17,7 @@
       <h1>File XML Coretax langsung dari transaksi Zahir ERP</h1>
       <ol><li>Pilih perusahaan dan periode</li><li>Cek dan lengkapi data faktur</li><li>Preview, lalu unduh XML</li></ol>
     </div>
-    <div>Faktur Pajak Keluaran</div>
+    <div>Faktur Pajak Keluaran · <span class="ver-text" data-ver></span></div>
   </div>
   <div class="side-form">
     <form class="box" id="loginForm">
@@ -57,6 +57,7 @@
       <button data-view="defaults">Default &amp; Mapping</button>
       <button data-view="help">Panduan</button>
     </nav>
+    <button type="button" class="ver" data-view="help" data-guide="log" title="Lihat riwayat versi" aria-label="Versi aplikasi, buka riwayat versi"><span data-ver></span></button>
   </aside>
   <div class="main"><div class="bar"><span id="title"></span>
     <div class="who"><strong id="coName"></strong><button class="btn o s" data-act="switch">Ganti perusahaan</button><button class="btn d s" data-act="logout">Keluar</button></div></div><main id="view"></main></div>
@@ -70,6 +71,7 @@
 <div id="toast" role="status" hidden></div>
 <script src="/info.js"></script>
 <script src="/faq.js"></script>
+<script src="/changelog.js"></script>
 <script src="/app.js"></script>
 <script src="/bg.js"></script>
 </body>

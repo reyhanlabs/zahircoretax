@@ -298,3 +298,9 @@ canvas.atoms.fixed{position:fixed;z-index:-1}
 .faqlist details>p{padding:0 0 10px}
 .guide .muted{font-weight:400;color:#6b7280}
 @media print{.faqlist details{break-inside:avoid}}
+
+aside .ver{margin-top:auto;border:0;background:none;color:rgba(255,255,255,.72);font-size:12px;text-align:left;padding:8px 16px;border-radius:8px;cursor:pointer}
+aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
+.hero .ver-text{opacity:.8}
+.logv h3{margin:0 0 4px;font-size:15px}.logv ul{margin:0 0 12px}
+.badge-now{display:inline-block;background:#dcf5e5;color:#116b3a;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;vertical-align:middle}

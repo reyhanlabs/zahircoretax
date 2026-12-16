@@ -56,3 +56,7 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 - Default, koreksi, mapping, dan riwayat export tersimpan di browser (localStorage), belum dibagi antar komputer.
   Firebase belum dipakai.
 - Diagnosa data, filter pelanggan, dan unggah kode referensi dari CoreBridge belum dipindahkan.
+
+## Versi
+
+Nomor versi tampil di pojok kiri bawah menu dan di halaman login. Daftar perubahan ada di **Panduan → Riwayat versi**. Sumbernya satu file, `public/changelog.js`: setiap rilis, tambahkan entri baru di paling atas (fitur baru menaikkan angka tengah, perbaikan kecil angka terakhir).
