@@ -7,22 +7,47 @@ _BUYERS = [("PT Pelanggan Satu", "0012345678901000", 10, 1200000, 0, "A", "Kerta
            ("PT Pelanggan Tiga", "0000000000000000", 2, 1200000, 0, "A", "Map arsip"),
            ("Toko Pelanggan Empat", "0034567890123000", 1, 1200000, 10, "B", "Jasa pemasangan"),
            ("PT Pelanggan Lima", "0045678901234000", 15, 1200000, 0, "A", "Kursi kantor")]
+# pelanggan tambahan (nomor 6 dst); NPWP nol = pembeli tanpa NPWP, sengaja ada supaya status "perlu dilengkapi" terlihat
+_MORE = [("CV Mitra Abadi", "0056789012345000"), ("PT Sinar Makmur", "0067890123456000"), ("Koperasi Maju Bersama", "0000000000000000"),
+         ("UD Sumber Rejeki", "0078901234567000"), ("PT Nusantara Teknik", "0089012345678000"), ("Toko Budi Santoso", "0000000000000000"),
+         ("CV Karya Mandiri", "0090123456789000"), ("PT Bintang Logistik", "0101234567890000"), ("Yayasan Pendidikan Harapan", "0112345678901000"),
+         ("PT Cakrawala Digital", "0123456789012000")]
+# barang/jasa: (nama, A=barang B=jasa, satuan Zahir, harga)
+_ITEMS = [("Kertas A4", "A", "Rim", 55000), ("Toner printer", "A", "Pcs", 850000), ("Map arsip", "A", "Pcs", 12000), ("Kursi kantor", "A", "Unit", 1200000),
+          ("Meja kerja", "A", "Unit", 2400000), ("Tinta printer", "A", "Botol", 95000), ("Jasa pemasangan", "B", "Kegiatan", 1200000),
+          ("Jasa konsultasi", "B", "Jam", 750000), ("Jasa perawatan AC", "B", "Kegiatan", 450000), ("Lisensi aplikasi", "B", "Bulan", 3000000)]
+_UNIT = {n: u for n, _, u, _ in _ITEMS}
+
+
+
 
 
 def fetch(f):
     fak, det = [], []
     month = f["d1"][:7]
-    for i, (name, npwp, qty, price, disc, opt, item) in enumerate(_BUYERS, 1):
-        day = f"{month[5:]}/{10 + i:02d}/{month[:4]}"
+    buyers = [(b[0], b[1]) for b in _BUYERS] + _MORE
+    for i in range(1, 51):
+        if i <= len(_BUYERS):       # 5 faktur pertama tetap seperti semula
+            name, npwp, qty, price, disc, opt, item = _BUYERS[i - 1]
+            lines, cust, day_no = [(item, opt, qty, price, disc)], i, 10 + i
+        else:                       # sisanya bervariasi: 1 sampai 3 baris, sebagian berdiskon, hari berurutan 16..28
+            cust = (i - 1) % len(buyers) + 1
+            name, npwp = buyers[cust - 1]
+            day_no = 16 + (i - 6) * 13 // 45
+            lines = []
+            for k in range(1 + i % 3):
+                it, opt, _u, price = _ITEMS[(i * 3 + k * 4) % len(_ITEMS)]
+                lines.append((it, opt, 1 + (i * 7 + k * 5) % 12, price, 10 if (i + k) % 7 == 0 else 0))
+        day = f"{month[5:]}/{day_no:02d}/{month[:4]}"
         ok = set(npwp) != {"0"}
-        fak.append({"BARIS": i, "_id": f"demo-{month}-{i}", "_cust": f"demo-cust-{i}", "Tanggal Faktur": day, "Jenis Faktur": "Normal",
+        fak.append({"BARIS": i, "_id": f"demo-{month}-{i}", "_cust": f"demo-cust-{cust}", "Tanggal Faktur": day, "Jenis Faktur": "Normal",
                     "Kode Transaksi": (f.get("kode_trx") or "04"), "Keterangan Tambahan": f.get("ket_tambahan") or "",
                     "Dokumen Pendukung": "", "Period Dok Pendukung": "", "Referensi": f"INV-{i:03d}", "Cap Fasilitas": f.get("cap_fasilitas") or "",
                     "ID TKU Penjual": "", "NPWP/NIK Pembeli": npwp, "Jenis ID Pembeli": "TIN" if ok else "Other ID",
-                    "Negara Pembeli": "IDN", "Nomor Dokumen": "", "Nama Pembeli": name, "Alamat Pembeli": f"Jl. Contoh No. {i}, Jakarta",
+                    "Negara Pembeli": "IDN", "Nomor Dokumen": "", "Nama Pembeli": name, "Alamat Pembeli": f"Jl. Contoh No. {cust}, Jakarta",
                     "Email Pembeli": "", "ID TKU Pembeli": npwp + "000000"})
-        unit = {"Kertas A4": "Rim", "Toner printer": "Pcs", "Map arsip": "Pcs", "Jasa pemasangan": "Kegiatan", "Kursi kantor": "Unit"}[item]
-        det.append({"Baris": i, "Satuan Zahir": unit, "Barang/Jasa": opt, "Kode Barang Jasa": f.get("kode_a" if opt == "A" else "kode_b") or "000000",
-                    "Nama Barang Jasa": item, "Nama Satuan Ukur": "UM.0033", "Harga Satuan": price, "Jumlah Barang Jasa": qty,
-                    "Total Diskon": disc, "Tarif PPnBM": 0, "PPnBM": 0, "_teks": ""})
+        for item, opt, qty, price, disc in lines:
+            det.append({"Baris": i, "Satuan Zahir": _UNIT.get(item, "Pcs"), "Barang/Jasa": opt, "Kode Barang Jasa": f.get("kode_a" if opt == "A" else "kode_b") or "000000",
+                        "Nama Barang Jasa": item, "Nama Satuan Ukur": "UM.0033", "Harga Satuan": price, "Jumlah Barang Jasa": qty,
+                        "Total Diskon": disc, "Tarif PPnBM": 0, "PPnBM": 0, "_teks": ""})
     return fak, det
