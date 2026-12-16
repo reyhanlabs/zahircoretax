@@ -2,6 +2,8 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.2.1", date: "2026-12-16", items: [
+    "Perusahaan contoh (demo) langsung berisi NPWP, ID TKU, dan nilai default lengkap, jadi bisa langsung dicoba dari Pilih Transaksi."]},
   {v: "1.2.0", date: "2026-12-16", items: [
     "Panduan: bagian FAQ baru, 60 pertanyaan dalam 7 kategori.",
     "Data contoh (tombol demo) menjadi 50 faktur dengan 15 pelanggan, sebagian berbaris banyak, berdiskon, atau tanpa NPWP.",

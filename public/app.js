@@ -9,6 +9,8 @@ const store = {
   set(k, v) { try { localStorage.setItem("zec_" + k, JSON.stringify(v)); } catch { toast("Browser menolak menyimpan data lokal.", true); } }
 };
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
+// perusahaan contoh langsung punya nilai default lengkap (fiktif), supaya bisa langsung dicoba tanpa mengisi apa pun
+const DEMO_SETTINGS = {npwp:"0987654321098000", tku:"0987654321098000000000", ket:"", cap:""};
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, line_note:"", ket:"", cap:"", unit_map:{}};
 
 const S = {tab:{}, page:{}, per:100, guide:"pakai", q:"", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
@@ -127,7 +129,7 @@ async function openCompany(slug) {
   await api("/api/connect", {server:S.server, slug});
   const c = S.companies.find(x => x.slug === slug);
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", sim:null, xml:null, tab:{}, page:{}, sel:new Set(), back:"", f1:"", f2:"",
-    settings:{...DEFAULTS, ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
+    settings:{...DEFAULTS, ...(slug === "contoh.demo" ? DEMO_SETTINGS : {}), ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
     nsfp:store.get(slug + "_nsfp", {}), pick:null, q:"", custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   S.settings.discount_mode ||= "persen";
   // daftar "sudah diexport" disimpan terpisah: riwayat dibatasi 50 unduhan, tandanya tidak boleh ikut hilang
