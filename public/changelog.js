@@ -2,6 +2,9 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.3.3", date: "2026-12-16", items: [
+    "Default & Mapping: tab Data pembeli dan Cadangan dirapikan menjadi dua langkah (unduh, lalu unggah/pulihkan) dengan tombol pilih file yang rapi.",
+    "Tombol Simpan pengaturan hanya tampil di tab yang memang memakainya."]},
   {v: "1.3.2", date: "2026-12-16", items: [
     "Panduan dirapikan: header satu baris, langkah bernomor, isi lebih lega, dan Daftar fitur per menu tampil sebagai kartu dua kolom."]},
   {v: "1.3.1", date: "2026-12-16", items: [

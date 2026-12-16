@@ -375,6 +375,7 @@ function showTab(name) {
   const [key, id] = name.split(":"); S.tab[key] = id;
   document.querySelectorAll(`[data-tab^="${key}:"]`).forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(`[data-panel^="${key}:"]`).forEach(p => p.toggleAttribute("data-off", p.dataset.panel !== name));
+  if (key === "defaults") document.querySelector(".savebar")?.toggleAttribute("data-off", ["pembeli", "cadangan", "koreksi"].includes(id));
 }
 function paginate(root, prefix) {
   const phone = innerWidth <= 600, rowsPer = phone ? 4 : Math.min(10, Math.max(6, Math.floor((innerHeight - 360) / 50)));
@@ -593,7 +594,7 @@ const VIEWS = {
       ["koreksi", `Koreksi barang/jasa (${fixes.length})`, `<div class="card stack"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${tbl([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
         fixes.map(([k, v]) => [esc(k.startsWith("line:") ? v.name || "(baris tanpa nama)" : k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>`],
       ["pembeli", "Data pembeli", buyersTab()], ["cadangan", "Cadangan", backupTab()]])}
-      <div class="actions"><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
+      <div class="actions savebar" ${["pembeli", "cadangan", "koreksi"].includes(S.tab.defaults) ? "data-off" : ""}><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
   }]
 };
 
@@ -696,10 +697,15 @@ function buyersTab() {
   return `<div class="card stack"><h1>Data pembeli lewat Excel</h1>
     <div class="muted">Untuk banyak pelanggan sekaligus: unduh daftarnya, isi NPWP/NIK dan alamat di Excel, lalu unggah kembali. Sel yang dikosongkan tidak mengubah apa pun. Hasilnya disimpan per pelanggan di browser ini, sama seperti mengisi di Cek &amp; Lengkapi.</div>
     ${S.data ? `<div class="note">${all.length} pelanggan di periode ${dmy(S.d1)} s/d ${dmy(S.d2)}, ${todo} di antaranya masih perlu dilengkapi.</div>
-      <div class="row"><label class="chk"><input type="checkbox" id="buyersTodo" ${todo ? "checked" : ""}> Hanya yang perlu dilengkapi</label>
-        <button type="button" class="btn" id="buyersDl">Unduh daftar pembeli (Excel)</button></div>
-      ${field("Unggah daftar yang sudah diisi (.xlsx)", '<input type="file" id="buyersFile" accept=".xlsx">')}
-      <div class="muted">Isi kolom NPWP/NIK sebagai teks (file unduhan sudah diatur begitu). Jenis ID: TIN, NIK, Paspor, atau Lainnya. Jangan menghapus kolom Kode pelanggan.</div>`
+      <div class="steps2">
+        <section class="stepbox"><div class="stephead"><span class="stepno">1</span><h2>Unduh daftar pembeli</h2></div>
+          <label class="chk"><input type="checkbox" id="buyersTodo" ${todo ? "checked" : ""}> Hanya yang perlu dilengkapi (${todo})</label>
+          <div class="stepact"><button type="button" class="btn" id="buyersDl">Unduh daftar pembeli (Excel)</button></div>
+          <div class="muted">Isi NPWP/NIK, alamat, dan kolom lain di Excel. Jangan menghapus kolom Kode pelanggan.</div></section>
+        <section class="stepbox"><div class="stephead"><span class="stepno">2</span><h2>Unggah daftar yang sudah diisi</h2></div>
+          <div class="filepick"><label class="btn o" for="buyersFile">Pilih file (.xlsx)</label><input type="file" id="buyersFile" accept=".xlsx" hidden></div>
+          <div class="muted">Kolom NPWP/NIK harus berformat teks (file unduhan sudah diatur begitu). Jenis ID: TIN, NIK, Paspor, atau Lainnya. Data langsung diterapkan setelah file dipilih.</div></section>
+      </div>`
     : `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu, supaya daftar pelanggannya ada.</p>`}</div>`;
 }
 const readB64 = file => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] || ""); r.onerror = () => fail(new Error("File tidak bisa dibaca.")); r.readAsDataURL(file); });
@@ -735,8 +741,12 @@ const BACKUP_KEYS = {settings:"object", invoices:"object", customers:"object", i
 function backupTab() {
   return `<div class="card stack"><h1>Cadangan pengaturan</h1>
     <div class="muted">Semua isian perusahaan ini (default, koreksi pembeli dan barang, nomor faktur pajak, riwayat export) disimpan di browser. Unduh cadangannya untuk memindahkan ke komputer lain atau berjaga-jaga bila data browser terhapus.</div>
-    <div class="row"><button type="button" class="btn" id="backupDl">Unduh cadangan (.json)</button></div>
-    ${field("Pulihkan dari cadangan (.json)", '<input type="file" id="backupFile" accept=".json,application/json">')}
+    <div class="steps2">
+      <section class="stepbox"><div class="stephead"><span class="stepno">1</span><h2>Unduh cadangan</h2></div>
+        <div class="stepact"><button type="button" class="btn" id="backupDl">Unduh cadangan (.json)</button></div></section>
+      <section class="stepbox"><div class="stephead"><span class="stepno">2</span><h2>Pulihkan dari cadangan</h2></div>
+        <div class="filepick"><label class="btn o" for="backupFile">Pilih file (.json)</label><input type="file" id="backupFile" accept=".json,application/json" hidden></div></section>
+    </div>
     <div class="note">Cadangan <b>tidak berisi kata sandi atau token login</b>, tetapi memuat data pembeli (NPWP, alamat). Simpan di tempat yang aman. Memulihkan akan <b>menimpa</b> isian perusahaan yang sedang dibuka.</div></div>`;
 }
 function backupDownload() {
