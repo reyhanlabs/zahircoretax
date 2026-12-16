@@ -359,15 +359,17 @@ function reveal(el) {
 
 // satu menu Panduan, dua bagian: cara pakai aplikasi dan keterangan faktur PK
 function guideView() {
-  const pk = S.guide === "pk";
-  const part = (id, label) => `<button type="button" class="btn s ${(id === "pk") === pk ? "b" : "o"}" aria-pressed="${(id === "pk") === pk}" data-view="help" data-guide="${id}">${label}</button>`;
-  const body = pk
+  const mode = S.guide === "pk" || S.guide === "faq" ? S.guide : "pakai", pk = mode === "pk";
+  const part = (id, label) => `<button type="button" class="btn s ${id === mode ? "b" : "o"}" aria-pressed="${id === mode}" data-view="help" data-guide="${id}">${label}</button>`;
+  const body = mode === "faq"
+    ? tabs("faq", FAQ.map(([id, title, qa]) => [id, `${title} <span class="muted">(${qa.length})</span>`, `<div class="card stack"><h2>${title}</h2><div class="faqlist">${qa.map(([q, a]) => `<details><summary>${q}</summary>${a}</details>`).join("")}</div></div>`]))
+    : pk
     ? tabs("info", infoCards().map(([id, title, html]) => [id, title, `<div class="card stack"><h2>${title}</h2>${html}</div>`]))
     : tabs("help", GUIDE.map(([id, title, view, html]) => [id, title, `<div class="card stack"><h2>${title}</h2>${html}
       ${view ? `<div class="noprint"><button class="btn b s" data-view="${view}">Buka menu ini ›</button></div>` : ""}</div>`]));
   return `<div class="stack guide">
-    <div class="card stack"><div class="guide-head"><h1>Panduan</h1>${part("pakai", "Cara pakai aplikasi")}${part("pk", "Keterangan Faktur PK")}
-      <div class="note">${pk
+    <div class="card stack"><div class="guide-head"><h1>Panduan</h1>${part("pakai", "Cara pakai aplikasi")}${part("faq", "FAQ")}${part("pk", "Keterangan Faktur PK")}
+      <div class="note">${mode === "faq" ? "Pertanyaan yang sering muncul, per kategori. Klik pertanyaan untuk membuka jawabannya." : pk
         ? `Ringkasan, bukan salinan dokumen resmi (PER-11/PJ/2025, PMK 131/2024, format XML DJP). Untuk kepastian, lihat <a href="https://pajak.go.id/id/kenali-coretax/spt-tahunan/template-xml" target="_blank" rel="noopener">halaman template DJP</a> atau hubungi Kring Pajak 1500200.`
         : "Urutan kerja: <b>Pilih Transaksi → Cek &amp; Lengkapi → Generate XML → Simulasi Upload → impor di Coretax</b>."}</div>
       <button type="button" class="btn o s noprint" id="print">Cetak / PDF</button></div></div>

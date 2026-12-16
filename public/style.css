@@ -289,3 +289,12 @@ canvas.atoms.fixed{position:fixed;z-index:-1}
 .pw .eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:36px;height:34px;display:flex;align-items:center;justify-content:center;border:0;background:transparent;color:#5F7488;border-radius:6px;cursor:pointer;padding:0}
 .pw .eye:hover{background:#EAF4FA;color:var(--p,#2277AA)}
 .pw .eye:focus-visible{outline:2px solid #2B8ACB;outline-offset:1px}
+
+.faqlist{display:flex;flex-direction:column;gap:6px}
+.faqlist details{border:1px solid var(--line,#dfe3ea);border-radius:6px;padding:2px 12px;background:#fff}
+.faqlist details[open]{border-color:var(--p);background:#f8fbff}
+.faqlist summary{padding:8px 0;color:var(--text,#1f2937)}
+.faqlist details[open] summary{color:var(--p)}
+.faqlist details>p{padding:0 0 10px}
+.guide .muted{font-weight:400;color:#6b7280}
+@media print{.faqlist details{break-inside:avoid}}
