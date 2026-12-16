@@ -2,6 +2,8 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.3.4", date: "2026-12-16", items: [
+    "Data pembeli lewat Excel: setelah memilih file ada tombol Proses & terapkan data dan Batal. Data tidak lagi langsung diterapkan saat file dipilih."]},
   {v: "1.3.3", date: "2026-12-16", items: [
     "Default & Mapping: tab Data pembeli dan Cadangan dirapikan menjadi dua langkah (unduh, lalu unggah/pulihkan) dengan tombol pilih file yang rapi.",
     "Tombol Simpan pengaturan hanya tampil di tab yang memang memakainya."]},

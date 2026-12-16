@@ -237,7 +237,7 @@ const GUIDE = [
   ["cek", "2. Cek & lengkapi", "review", `<ol>
     <li>Klik <b>Lengkapi</b> pada faktur bermasalah, atau klik nomor fakturnya.</li>
     <li>Perbaiki data transaksi, pembeli, atau barang/jasa.</li>
-    <li>Banyak pembeli yang belum lengkap? Di <b>Default &amp; Mapping → Data pembeli</b> unduh daftar pelanggan sebagai Excel, isi NPWP/NIK dan alamatnya, lalu unggah kembali. Faktur yang datanya sudah lengkap langsung berstatus Siap.</li>
+    <li>Banyak pembeli yang belum lengkap? Di <b>Default &amp; Mapping → Data pembeli</b> unduh daftar pelanggan sebagai Excel, isi NPWP/NIK dan alamatnya, unggah kembali, lalu klik <b>Proses &amp; terapkan data</b>. Faktur yang datanya sudah lengkap langsung berstatus Siap.</li>
     <li>Klik <b>Simpan</b>, atau <b>Simpan &amp; ke Generate XML</b>.</li></ol>
     <ul><li>Data <b>pembeli</b> berlaku untuk semua faktur pelanggan yang sama.</li>
     <li>Jenis, kode, dan satuan diingat per <b>nama barang/jasa</b>.</li>
@@ -703,10 +703,17 @@ function buyersTab() {
           <div class="stepact"><button type="button" class="btn" id="buyersDl">Unduh daftar pembeli (Excel)</button></div>
           <div class="muted">Isi NPWP/NIK, alamat, dan kolom lain di Excel. Jangan menghapus kolom Kode pelanggan.</div></section>
         <section class="stepbox"><div class="stephead"><span class="stepno">2</span><h2>Unggah daftar yang sudah diisi</h2></div>
-          <div class="filepick"><label class="btn o" for="buyersFile">Pilih file (.xlsx)</label><input type="file" id="buyersFile" accept=".xlsx" hidden></div>
-          <div class="muted">Kolom NPWP/NIK harus berformat teks (file unduhan sudah diatur begitu). Jenis ID: TIN, NIK, Paspor, atau Lainnya. Data langsung diterapkan setelah file dipilih.</div></section>
+          <div class="filepick"><label class="btn o" for="buyersFile">Pilih file (.xlsx)</label><input type="file" id="buyersFile" accept=".xlsx" hidden><span class="fname muted" id="buyersName">Belum ada file dipilih.</span></div>
+          <div class="stepact"><button type="button" class="btn" id="buyersGo" disabled>Proses &amp; terapkan data</button><button type="button" class="btn o" id="buyersReset" disabled>Batal</button></div>
+          <div class="muted">Kolom NPWP/NIK harus berformat teks (file unduhan sudah diatur begitu). Jenis ID: TIN, NIK, Paspor, atau Lainnya. Data baru diterapkan setelah Anda klik <b>Proses &amp; terapkan data</b>.</div></section>
       </div>`
     : `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu, supaya daftar pelanggannya ada.</p>`}</div>`;
+}
+function buyersPick(file) {
+  S.buyersFile = file;
+  if ($("buyersName")) $("buyersName").textContent = file ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)` : "Belum ada file dipilih.";
+  if ($("buyersGo")) $("buyersGo").disabled = !file;
+  if ($("buyersReset")) $("buyersReset").disabled = !file;
 }
 const readB64 = file => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] || ""); r.onerror = () => fail(new Error("File tidak bisa dibaca.")); r.readAsDataURL(file); });
 async function buyersDownload() {
@@ -960,6 +967,8 @@ document.addEventListener("click", async e => {
   if (b.id === "simClose") { S.sim.open = ""; return go("sim"); }
   if (d.simopen) { S.sim.open = d.simopen; go("sim"); return $("simDetail").scrollIntoView({behavior:"smooth", block:"start"}); }
   if (b.id === "buyersDl") return run(b, buyersDownload);
+  if (b.id === "buyersReset") return buyersPick(null);
+  if (b.id === "buyersGo") { const f = S.buyersFile; return f && run(b, async () => { await buyersApply(f); buyersPick(null); }); }
   if (b.id === "backupDl") return backupDownload();
   if (b.id === "xlsx") return run(b, () => download("xlsx"));
   if (b.id === "nsfpApply") {
@@ -1000,7 +1009,7 @@ document.addEventListener("change", e => {
     paginate($("view"), S.view); return $("view").querySelectorAll(".scroller").forEach(x => x.scrollTo(0, 0));
   }
   if (t.id === "pick") { const id = t.value; return leave().then(yes => { if (yes) { S.current = id; go("review"); } else t.value = S.current; }); }
-  if (t.id === "buyersFile") { const file = t.files[0]; t.value = ""; return file && run(null, () => buyersApply(file)); }
+  if (t.id === "buyersFile") { const file = t.files[0]; t.value = ""; return file && buyersPick(file); }
   if (t.id === "backupFile") { const file = t.files[0]; t.value = ""; return file && run(null, () => backupRestore(file)); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }

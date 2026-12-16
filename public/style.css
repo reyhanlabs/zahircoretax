@@ -343,3 +343,4 @@ aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
 .filepick label.btn{display:inline-flex;align-items:center;cursor:pointer}
 @media (max-width:900px){.steps2{grid-template-columns:1fr}}
 .savebar[data-off]{display:none}
+.filepick{flex-wrap:wrap}.fname{font-size:13px;word-break:break-all}
