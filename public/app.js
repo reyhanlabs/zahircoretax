@@ -237,6 +237,7 @@ const GUIDE = [
   ["cek", "2. Cek & lengkapi", "review", `<ol>
     <li>Klik <b>Lengkapi</b> pada faktur bermasalah, atau klik nomor fakturnya.</li>
     <li>Perbaiki data transaksi, pembeli, atau barang/jasa.</li>
+    <li>Banyak pembeli yang belum lengkap? Di <b>Default &amp; Mapping → Data pembeli</b> unduh daftar pelanggan sebagai Excel, isi NPWP/NIK dan alamatnya, lalu unggah kembali. Faktur yang datanya sudah lengkap langsung berstatus Siap.</li>
     <li>Klik <b>Simpan</b>, atau <b>Simpan &amp; ke Generate XML</b>.</li></ol>
     <ul><li>Data <b>pembeli</b> berlaku untuk semua faktur pelanggan yang sama.</li>
     <li>Jenis, kode, dan satuan diingat per <b>nama barang/jasa</b>.</li>
@@ -249,6 +250,7 @@ const GUIDE = [
     <li>Buka <b>Generate XML</b>. Cek jumlah faktur, DPP, dan PPN.</li>
     <li>Klik <b>Preview XML</b> untuk memeriksa isi file.</li>
     <li>Klik <b>Unduh XML</b>. <b>Unduh Excel</b> menghasilkan template untuk converter Coretax.</li>
+    <li>Bila faktur lebih banyak dari batas per file (bawaan <b>1.000</b>), hasilnya berupa <b>ZIP</b> berisi beberapa file XML bernomor urut. Ekstrak ZIP-nya, lalu impor file satu per satu di Coretax. Batasnya bisa diubah di <b>Default &amp; Mapping → Maksimal faktur per file XML</b>.</li>
     <li>Di Coretax buka <b>e-Faktur → Pajak Keluaran → Impor Data</b>, lalu pilih file XML.</li>
     <li>Setelah masuk, centang fakturnya, klik <b>Upload Faktur</b>, lalu tanda tangani secara elektronik.</li></ol>
     <p>Nomor seri faktur pajak (NSFP) tidak diisi di file XML. Coretax memberikannya setelah faktur diupload dan disetujui.</p>
@@ -276,6 +278,49 @@ const GUIDE = [
     <li>Bila kolom tidak dikenali, pilih kolom <b>Referensi</b> dan <b>Nomor Faktur Pajak</b>.</li></ol>
     <ul><li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
+  ["fitur", "Daftar fitur per menu", "", `<p>Ringkasan semua menu dan fungsi di aplikasi ini.</p>
+    <h3>Halaman login</h3>
+    <ul><li>Masuk dengan alamat server, email, dan kata sandi Zahir ERP. Server yang pernah dipakai disarankan otomatis, dan ikon mata menampilkan kata sandi.</li>
+    <li>Data sesi login hilang saat tab ditutup. <b>Kata sandi tidak pernah disimpan.</b></li>
+    <li>Tombol <b>Coba dengan data contoh</b> membuka perusahaan demo (50 faktur) tanpa akun, untuk berlatih.</li></ul>
+    <h3>Daftar perusahaan</h3>
+    <ul><li>Semua database yang bisa diakses akun Anda, dalam satu daftar yang bisa digulir.</li>
+    <li>Kotak cari dan <b>filter status data</b> mempersempit daftar. Klik dua kali atau tombol <b>Buka</b> untuk masuk.</li>
+    <li><b>Ganti perusahaan</b> dan <b>Keluar</b> selalu ada di kanan atas.</li></ul>
+    <h3>Pilih Transaksi</h3>
+    <ul><li>Mengambil faktur penjualan yang sudah disetujui di Zahir pada periode yang dipilih. Draft tidak ikut.</li>
+    <li>Cari, filter <b>Status export</b>, pilih 100 atau 200 baris per halaman, centang untuk memilih.</li>
+    <li>Status tiap faktur: Siap, atau label merah bila masih ada yang kurang.</li>
+    <li>Tombol pintas ke Cek &amp; Lengkapi dan Generate XML.</li></ul>
+    <h3>Cek &amp; Lengkapi</h3>
+    <ul><li>Tab <b>Transaksi &amp; Pembeli</b> dan <b>Barang / jasa</b>: kode transaksi, data pembeli (NPWP/NIK/paspor, TKU, alamat, email, negara), jenis, kode, dan satuan barang.</li>
+    <li>Isian lama otomatis terisi dari master pelanggan Zahir. NPWP atau TKU yang kosong diisi nol sesuai aturan.</li>
+    <li>Tombol <b>Keterangan Faktur PK</b> membuka penjelasan kode transaksi.</li>
+    <li>Hasil koreksi disimpan di browser dan dipakai lagi saat generate berikutnya. <b>Hapus koreksi</b> mengembalikan ke data Zahir.</li></ul>
+    <h3>Generate XML</h3>
+    <ul><li>Preview isi XML sebelum diunduh, unduh XML (otomatis ZIP bila melebihi batas per file), dan unduh template Excel.</li>
+    <li>Tombol <b>Coba di Simulasi</b> membawa file langsung ke Simulasi Upload.</li>
+    <li>Faktur yang belum lengkap tidak ikut diexport.</li></ul>
+    <h3>Simulasi Upload</h3>
+    <ul><li>Meniru alur impor Coretax: Impor Data, Monitoring XML, Upload Faktur, tanda tangan elektronik. Tidak ada yang dikirim ke DJP.</li>
+    <li>Memeriksa file terhadap aturan format XML dan kelengkapan data. Keabsahan NPWP/NIK hanya bisa diperiksa DJP.</li>
+    <li>Nomor hasil simulasi berawalan <b>SIM-</b>.</li></ul>
+    <h3>Laporan</h3>
+    <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
+    <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi.</li>
+    <li><b>Rekonsiliasi dengan Coretax</b> dan <b>Rekonsiliasi ERP vs export</b>.</li>
+    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</li></ul>
+    <h3>Default &amp; Mapping</h3>
+    <ul><li><b>Nilai default</b>: NPWP dan TKU penjual, kode transaksi/barang/jasa, tarif PPN, cara hitung diskon, deskripsi baris, baris tanpa PPN, harga termasuk PPN, maksimal faktur per file XML.</li>
+    <li><b>Mapping satuan</b>: satuan Zahir ke kode satuan Coretax.</li>
+    <li><b>Data pembeli</b>: isi massal lewat Excel.</li>
+    <li><b>Cadangan</b>: unduh dan pulihkan semua pengaturan dan koreksi perusahaan.</li></ul>
+    <h3>Panduan</h3>
+    <ul><li><b>Cara pakai aplikasi</b> (halaman ini), <b>FAQ</b> per kategori, <b>Keterangan Faktur PK</b>, dan <b>Riwayat versi</b>.</li>
+    <li>Nomor versi tampil di bawah menu samping.</li></ul>
+    <h3>Tata letak</h3>
+    <ul><li>Menu samping tetap di tempat saat halaman digulir. Dialog konfirmasi tampil di dalam aplikasi.</li>
+    <li>Latar animasi atom hanya hiasan dan tidak memengaruhi data.</li></ul>`],
   ["simpan", "Penyimpanan data", "", `<p>Aplikasi ini <b>tidak punya database sendiri</b> dan <b>tidak pernah mengubah data di Zahir</b>. Data faktur hanya dibaca (SELECT), lalu diolah di layar Anda.</p>
     <h3>Yang disimpan di browser Anda</h3>
     <p>Disimpan per perusahaan, di browser dan komputer yang dipakai:</p>
