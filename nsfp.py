@@ -11,6 +11,11 @@ _REF = re.compile(r"referensi|reference", re.I)
 _NUM = re.compile(r"(nomor|no\.?)\s*(seri\s*)?faktur|faktur.*number|tax\s*invoice\s*(serial\s*)?number|nsfp", re.I)
 _STATUS = re.compile(r"status", re.I)
 _VOID = re.compile(r"cancel|batal|reject|tolak|draft|konsep|amended|diganti", re.I)
+_GONE = re.compile(r"cancel|batal|reject|tolak|amended|diganti", re.I)          # draft/konsep = belum terbit, bukan batal
+_OTHER = re.compile(r"nilai\s*lain|ppnbm|barang\s*mewah|penjualan", re.I)         # kolom yang bukan DPP/PPN biasa
+_DPP = re.compile(r"\bdpp\b|dasar\s*pengenaan|harga\s*jual|tax\s*base", re.I)
+_PPN = re.compile(r"\bppn\b|pajak\s*pertambahan|\bvat\b", re.I)
+MAX_ALL = 20000
 
 
 def _text(v):
@@ -42,8 +47,27 @@ def read_rows(name, data):
     return rows
 
 
-def _find(cells, rx):
-    return next((i for i, c in enumerate(cells) if rx.search(c)), None)
+def _find(cells, rx, skip=None):
+    return next((i for i, c in enumerate(cells) if rx.search(c) and not (skip and skip.search(c))), None)
+
+
+def number(v):
+    """Angka dari sel: 1.234.567,89 / 1,234,567.89 / 'Rp 1.000' / 1000.0 -> float; tidak terbaca -> None."""
+    if isinstance(v, (int, float)): return float(v)
+    t = re.sub(r"[^\d.,\-]", "", _text(v))
+    if not re.search(r"\d", t): return None
+    neg = t.startswith("-"); t = t.lstrip("-")
+    if "," in t and "." in t:
+        dec = "," if t.rfind(",") > t.rfind(".") else "."
+        t = t.replace("." if dec == "," else ",", "").replace(dec, ".")
+    elif "," in t or "." in t:
+        sep = "," if "," in t else "."
+        parts = t.split(sep)
+        if len(parts) > 2 or (len(parts) == 2 and len(parts[1]) == 3): t = "".join(parts)       # pemisah ribuan
+        else: t = ".".join(parts)
+    try: x = float(t)
+    except ValueError: return None
+    return -x if neg else x
 
 
 def parse(name, data, ref_col=None, num_col=None):
@@ -61,7 +85,8 @@ def parse(name, data, ref_col=None, num_col=None):
         headers = [_text(c) for c in rows[head_at]]
     ref_col = _find(headers, _REF) if ref_col is None else ref_col
     num_col = _find(headers, _NUM) if num_col is None else num_col
-    out = {"headers": headers, "ref_col": ref_col, "num_col": num_col, "found": {},
+    dpp_col, ppn_col = _find(headers, _DPP, _OTHER), _find(headers, _PPN, _OTHER)
+    out = {"headers": headers, "ref_col": ref_col, "num_col": num_col, "dpp_col": dpp_col, "ppn_col": ppn_col, "found": {}, "all": [],
            "skipped": {"tanpa_referensi": 0, "tanpa_nomor": 0, "batal": 0, "nomor_rusak": 0, "ganda": 0}}
     if ref_col is None or num_col is None: return out
     if not (0 <= ref_col < len(headers) and 0 <= num_col < len(headers)) or ref_col == num_col:
@@ -74,6 +99,10 @@ def parse(name, data, ref_col=None, num_col=None):
         ref = _text(cell(row, ref_col)).lower()
         raw = cell(row, num_col)
         status = _text(cell(row, status_col))
+        if ref and len(out["all"]) < MAX_ALL:       # seluruh baris, untuk rekonsiliasi: [ref, nomor, status, dpp, ppn, batal?]
+            n17 = "" if raw is None or isinstance(raw, (int, float)) else re.sub(r"[\s.\-']", "", _text(raw))
+            out["all"].append([ref, n17 if re.fullmatch(r"\d{17}", n17) else "", status, number(cell(row, dpp_col)) if dpp_col is not None else None,
+                               number(cell(row, ppn_col)) if ppn_col is not None else None, bool(_GONE.search(status))])
         if not ref: skip["tanpa_referensi"] += 1; continue
         if _VOID.search(status): skip["batal"] += 1; continue
         if raw is None or not _text(raw): skip["tanpa_nomor"] += 1; continue

@@ -304,3 +304,4 @@ aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
 .hero .ver-text{opacity:.8}
 .logv h3{margin:0 0 4px;font-size:15px}.logv ul{margin:0 0 12px}
 .badge-now{display:inline-block;background:#dcf5e5;color:#116b3a;font-size:11px;font-weight:700;border-radius:999px;padding:1px 8px;vertical-align:middle}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:14px}

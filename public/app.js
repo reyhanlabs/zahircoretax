@@ -11,10 +11,10 @@ const store = {
 const UNITS = [["0018","Unit"],["0021","Piece"],["0019","Set"],["0022","Boks"],["0037","Karton"],["0017","Lusin"],["0020","Lembar"],["0003","Kilogram"],["0004","Gram"],["0001","Metrik Ton"],["0002","Wet Ton"],["0005","Karat"],["0007","Liter"],["0006","Kiloliter"],["0008","Barrel"],["0009","MMBTU"],["0010","Ampere"],["0011","Sentimeter Kubik"],["0012","Meter Persegi"],["0013","Meter"],["0014","Inci"],["0015","Sentimeter"],["0016","Yard"],["0036","Drum"],["0023","Tahun"],["0024","Bulan"],["0025","Minggu"],["0026","Hari"],["0027","Jam"],["0028","Menit"],["0030","Kegiatan"],["0033","Lainnya"]].map(([c, n]) => ["UM." + c, n]);
 // perusahaan contoh langsung punya nilai default lengkap (fiktif), supaya bisa langsung dicoba tanpa mengisi apa pun
 const DEMO_SETTINGS = {npwp:"0987654321098000", tku:"0987654321098000000000", ket:"", cap:""};
-const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, line_note:"", ket:"", cap:"", unit_map:{}};
+const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, line_note:"", ket:"", cap:"", unit_map:{}, xml_max:1000};
 
 const S = {tab:{}, page:{}, per:100, guide:"pakai", q:"", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
-  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
+  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, ctx:[], sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
 /* ---------- umum ---------- */
@@ -130,7 +130,7 @@ async function openCompany(slug) {
   const c = S.companies.find(x => x.slug === slug);
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", sim:null, xml:null, tab:{}, page:{}, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...(slug === "contoh.demo" ? DEMO_SETTINGS : {}), ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
-    nsfp:store.get(slug + "_nsfp", {}), pick:null, q:"", custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
+    nsfp:store.get(slug + "_nsfp", {}), ctx:store.get(slug + "_coretax", []), pick:null, q:"", custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   S.settings.discount_mode ||= "persen";
   // daftar "sudah diexport" disimpan terpisah: riwayat dibatasi 50 unduhan, tandanya tidak boleh ikut hilang
   S.done = new Set([...store.get(slug + "_exported", []), ...S.history.flatMap(h => h.rows.map(r => r.id))]);
@@ -263,9 +263,11 @@ const GUIDE = [
     <li>Lolos simulasi belum menjamin diterima Coretax, karena data wajib pajak hanya bisa diperiksa DJP.</li></ul>`],
   ["laporan", "4. Laporan", "report", `<ul>
     <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
+    <li><b>Ringkasan per masa pajak</b>: total per kode transaksi, kesiapan faktur, dan batas lapor SPT Masa PPN.</li>
     <li><b>Detail per barang/jasa</b>: total qty, DPP, dan PPN per nama.</li>
     <li><b>Faktur belum siap</b>: daftar yang masih harus dilengkapi.</li>
     <li><b>Riwayat export</b>: semua unduhan dari browser ini.</li>
+    <li><b>Rekonsiliasi dengan Coretax</b>: pilih file ekspor Faktur Pajak Keluaran dari Coretax, lalu lihat faktur yang belum ada di Coretax, nilai PPN yang beda, dan yang belum bernomor.</li>
     <li><b>Rekonsiliasi ERP vs export</b>: selisih PPN sekarang dengan saat diunduh.</li></ul>
     <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>`],
   ["nsfp", "5. Ambil nomor faktur pajak", "report", `<ol>
@@ -281,7 +283,8 @@ const GUIDE = [
       <li><b>Default &amp; Mapping</b>: NPWP penjual, TKU, kode, tarif PPN, cara hitung diskon, mapping satuan.</li>
       <li><b>Koreksi</b>: isian di Cek &amp; Lengkapi (data pembeli, kode transaksi, jenis/kode/satuan barang).</li>
       <li><b>Riwayat export</b> (50 terakhir) dan penanda faktur yang sudah diexport.</li>
-      <li><b>Nomor faktur pajak</b> hasil impor dari Coretax.</li>
+      <li><b>Nomor faktur pajak</b> hasil impor dari Coretax, dan baris ekspor Coretax untuk rekonsiliasi (bila tidak terlalu besar).</li>
+      <li><b>Cadangan</b>: Default &amp; Mapping → Cadangan mengunduh semua isian di atas ke satu file untuk dipindah ke komputer lain.</li>
       <li>Di halaman login: alamat server (beserta daftar server yang pernah dipakai) dan email, supaya tidak mengetik ulang. <b>Kata sandi tidak pernah disimpan.</b></li>
       <li>Pilihan baris per halaman.</li>
     </ul>
@@ -473,6 +476,7 @@ const VIEWS = {
       <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
       <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn b" id="toSim" ${off}>Coba di Simulasi ›</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
         <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
+      ${+S.settings.xml_max && ready.length > +S.settings.xml_max ? `<div class="note">${ready.length} faktur akan dipecah menjadi ${Math.ceil(ready.length / S.settings.xml_max)} file XML (maksimal ${S.settings.xml_max} per file) dalam satu ZIP. Ubah batasnya di Default &amp; Mapping.</div>` : ""}
       <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data, lalu Upload Faktur. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
       ${tabs("export", [
         ...(ready.length ? [["siap", `Faktur yang diexport (${ready.length})`, `<div class="card list"><div class="scroller all">${table(head, ready.map(cells))}</div></div>`]] : []),
@@ -486,13 +490,15 @@ const VIEWS = {
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
     const has = S.report === "history" ? S.history.length > 0 : S.report === "nsfp" ? all.length > 0 || Object.keys(S.nsfp).length > 0 : all.length > 0;
-    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
+    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["masa","Ringkasan per masa pajak"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["ctx","Rekonsiliasi dengan Coretax"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
       <button class="btn o" id="csv" ${has ? "" : "disabled"}>Unduh CSV</button><button class="btn" id="print" ${has ? "" : "disabled"}>Cetak / PDF</button></div>`;
     let body;
     if (S.report === "history") body = table([["Waktu"],["Periode"],["Format"],["Faktur","r"],["PPN (Rp)","r"]],
       S.history.map(h => [esc(new Date(h.at).toLocaleString("id-ID")), esc(h.period.split(" s/d ").map(dmy).join(" s/d ")), esc(h.fmt.toUpperCase()), h.rows.length, money(sum(h.rows,"ppn"))]));
     else if (S.report === "nsfp") body = nsfpReport(all);
     else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu.</p>`;
+    else if (S.report === "ctx") body = ctxReport(all);
+    else if (S.report === "masa") body = masaReport(all);
     else if (S.report === "item") {
       const m = new Map();
       for (const d of S.data.detail) { const k = d["Nama Barang Jasa"] || "(tanpa nama)", x = m.get(k) || {q:0, dpp:0, ppn:0};
@@ -527,9 +533,11 @@ const VIEWS = {
         ${field("Baris tanpa PPN di Zahir", select("nontax", [["","Tahan fakturnya"],["lewati","Jangan ikutkan barisnya"],["kena","Tetap dikenai PPN"]], s.nontax))}
         ${field("Harga jual di Zahir", select("incl", [["0","Belum termasuk PPN"],["1","Sudah termasuk PPN"]], s.price_incl_tax ? "1" : "0"))}
         ${field("Kode dengan DPP nilai lain", input("dpp_lain", s.dpp_lain_codes.join(", ")))}
+        ${field("Maksimal faktur per file XML", select("xml_max", [["0","Semua dalam satu file"],["100","100"],["250","250"],["500","500"],["1000","1.000"]], String(s.xml_max ?? 1000)))}
       </div>
       <div class="note"><b>Tarif PPN:</b> biarkan 12. Untuk barang dan jasa biasa (kode 04), PPN yang dibayar tetap 11% karena dikenakan atas 11/12 harga.<br>
-        <b>Kode dengan DPP nilai lain:</b> PPN = tarif × (11/12 × harga setelah diskon). Umumnya hanya 04; bila lebih dari satu, pisahkan dengan koma.</div>
+        <b>Kode dengan DPP nilai lain:</b> PPN = tarif × (11/12 × harga setelah diskon). Umumnya hanya 04; bila lebih dari satu, pisahkan dengan koma.<br>
+        <b>Maksimal faktur per file XML:</b> Coretax membatasi jumlah faktur per unggahan, dan batas itu pernah berubah. Bila faktur yang diunduh lebih banyak dari angka ini, hasilnya dipecah otomatis ke beberapa file XML di dalam satu ZIP.</div>
       </form>`],
       ["satuan", `Mapping satuan (${units.length})`, 
       `<form class="card stack" id="units"><h1>Mapping satuan</h1>
@@ -539,7 +547,8 @@ const VIEWS = {
         ${units.length ? ""
           : `<div class="muted">${S.data ? "Data tidak membawa nama satuan dari Zahir." : "Tampilkan data di menu Pilih Transaksi dulu, lalu kembali ke sini."}</div>`}</form>`],
       ["koreksi", `Koreksi barang/jasa (${fixes.length})`, `<div class="card stack"><h1>Koreksi per barang/jasa</h1><div class="muted">Terisi dari menu Cek &amp; Lengkapi, dan mengalahkan mapping satuan.</div>${tbl([["Nama"],["Jenis"],["Kode"],["Satuan"],[""]],
-        fixes.map(([k, v]) => [esc(k.startsWith("line:") ? v.name || "(baris tanpa nama)" : k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>`]])}
+        fixes.map(([k, v]) => [esc(k.startsWith("line:") ? v.name || "(baris tanpa nama)" : k), v.opt ? (v.opt === "B" ? "Jasa" : "Barang") : "-", esc(v.code || "-"), esc(v.unit || "-"), `<button class="btn d s" data-forget="${esc(k)}">Hapus</button>`]))}</div>`],
+      ["pembeli", "Data pembeli", buyersTab()], ["cadangan", "Cadangan", backupTab()]])}
       <div class="actions"><span class="muted">Disimpan di browser ini.</span><span class="grow"></span><button class="btn" form="settings">Simpan pengaturan</button></div></div>`;
   }]
 };
@@ -561,12 +570,159 @@ function nsfpReport(all) {
       : table([["No. faktur"],["Nomor faktur pajak"],["Status Coretax"]], rows)}`;
 }
 
+// Ringkasan satu masa pajak: bahan memeriksa angka sebelum mengisi SPT Masa PPN di Coretax
+function masaReport(all) {
+  const [y1, m1] = S.d1.split("-").map(Number), [y2, m2] = S.d2.split("-").map(Number);
+  const one = y1 === y2 && m1 === m2, name = new Date(y2, m2 - 1, 1).toLocaleDateString("id-ID", {month:"long", year:"numeric"});
+  const due = new Date(y2, m2 + 1, 0).toLocaleDateString("id-ID", {day:"numeric", month:"long", year:"numeric"});
+  const trx = new Map(S.cfg.kode_trx);
+  const by = new Map();
+  for (const f of all) { const k = f["Kode Transaksi"] || "-", x = by.get(k) || {n:0, dpp:0, other:0, ppn:0}; x.n++; x.dpp += f.dpp; x.other += f.other; x.ppn += f.ppn; by.set(k, x); }
+  const cnt = fn => all.filter(fn).length;
+  const note = one
+    ? `<div class="note"><b>Masa pajak ${esc(name)}.</b> SPT Masa PPN dilaporkan paling lambat akhir bulan berikutnya, yaitu <b>${esc(due)}</b>. Bila tanggal itu jatuh pada hari libur, batasnya bisa bergeser: cek pengumuman DJP.</div>`
+    : `<div class="note">Periode ini mencakup lebih dari satu bulan. Untuk ringkasan satu masa pajak, ubah periodenya menjadi satu bulan penuh di Pilih Transaksi.</div>`;
+  return `${note}
+    ${table([["Kode transaksi"],["Faktur","r"],["DPP (Rp)","r"],["DPP nilai lain (Rp)","r"],["PPN (Rp)","r"]],
+      [...by].sort().map(([k, x]) => [esc(k + (trx.get(k) ? " - " + trx.get(k) : "")), money(x.n), money(x.dpp), money(x.other), money(x.ppn)]),
+      ["Total", money(all.length), money(sum(all, "dpp")), money(sum(all, "other")), money(sum(all, "ppn"))])}
+    <h2 style="margin-top:16px">Kesiapan faktur</h2>
+    ${table([["Keterangan"],["Faktur","r"]], [
+      ["Seluruh faktur disetujui di Zahir pada periode ini", money(all.length)],
+      ["Lengkap dan siap diexport", money(cnt(f => !f.issues.length))],
+      ["Masih perlu dilengkapi", money(cnt(f => f.issues.length))],
+      ["Sudah pernah diunduh (XML/Excel) dari aplikasi ini", money(cnt(f => S.done.has(f.id)))],
+      ["Sudah punya nomor faktur pajak dari Coretax", money(cnt(f => nsfpOf(f)))]])}
+    <div class="muted" style="margin-top:8px">Angka ini membantu memeriksa sebelum mengisi SPT di Coretax. Pelaporan SPT sendiri tetap dilakukan di Coretax. Cocokkan juga lewat Laporan → Rekonsiliasi dengan Coretax.</div>`;
+}
+
+// Rekonsiliasi: faktur di Zahir dibandingkan dengan daftar Faktur Keluaran hasil ekspor Coretax (kolom Referensi sebagai kunci)
+function ctxCompare(all) {
+  const by = new Map();
+  for (const [ref, num, st, dpp, ppn, voided] of S.ctx) { if (!by.has(ref)) by.set(ref, []); by.get(ref).push({num, st, dpp, ppn, voided}); }
+  const best = rows => { const live = rows.filter(r => !r.voided); return live.length ? live.sort((a, b) => b.num.slice(2, 4).localeCompare(a.num.slice(2, 4)))[0] : {...rows[0], gone:true}; };
+  const zahir = new Set(all.map(f => String(f.Referensi || "").trim().toLowerCase()));
+  const out = all.map(f => {
+    const rows = by.get(String(f.Referensi || "").trim().toLowerCase()), c = rows && best(rows);
+    let kind = "ok", label = "Cocok";
+    if (!c) { kind = "missing"; label = "Belum ada di Coretax"; }
+    else if (c.gone) { kind = "gone"; label = "Dibatalkan / diganti di Coretax"; }
+    else if (!c.num) { kind = "pending"; label = "Belum bernomor" + (c.st ? ` (${c.st})` : ""); }
+    else if (c.ppn != null && Math.abs(f.ppn - c.ppn) > 1) { kind = "diff"; label = "Nilai PPN beda"; }
+    return {f, c, kind, label};
+  });
+  const only = [...by].filter(([ref, rows]) => !zahir.has(ref) && rows.some(r => !r.voided)).map(([ref, rows]) => ({ref, c:best(rows)}));
+  return {out, only};
+}
+
+function ctxReport(all) {
+  const intro = `<div class="stack noprint"><div>Bandingkan faktur di Zahir dengan yang sudah ada di Coretax. Ekspor daftar <b>Faktur Pajak Keluaran</b> dari Coretax (Excel atau CSV) untuk masa pajak yang sama, lalu pilih filenya. Kuncinya kolom <b>Referensi</b>.</div>
+    <div class="row">${field("File ekspor Coretax (.xlsx / .csv)", '<input type="file" id="nsfpFile" accept=".xlsx,.csv,.txt">')}${S.ctx.length ? `<span class="muted">${S.ctx.length} baris dari Coretax tersimpan di browser ini.</span>` : ""}</div></div>`;
+  if (!S.ctx.length) return intro + `<p class="muted">Belum ada file dari Coretax.</p>`;
+  const {out, only} = ctxCompare(all), n = k => out.filter(x => x.kind === k).length;
+  const hasPpn = S.ctx.some(r => r[4] != null);
+  const tone = {ok:"ok", missing:"bad", gone:"bad", pending:"info", diff:"bad"};
+  const order = {missing:0, diff:1, gone:2, pending:3, ok:4};
+  const rows = [...out].sort((a, b) => order[a.kind] - order[b.kind]).map(({f, c, kind, label}) => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.ppn),
+    c && c.ppn != null ? money(c.ppn) : "-", c && c.ppn != null && !c.gone ? money(f.ppn - c.ppn) : "-", esc(c && c.num ? c.num : "-"), `<span class="badge ${tone[kind]}">${esc(label)}</span>`]);
+  const chips = [["Cocok", n("ok")], ["Belum ada di Coretax", n("missing")], ["Nilai PPN beda", n("diff")], ["Belum bernomor", n("pending")], ["Dibatalkan / diganti", n("gone")], ["Hanya di Coretax", only.length]]
+    .map(([t, v]) => `<span>${t} <b>${v}</b></span>`).join("");
+  return `${intro}<div class="listfoot" style="justify-content:flex-start;gap:16px;flex-wrap:wrap">${chips}</div>
+    ${hasPpn ? "" : `<div class="note">File Coretax tidak punya kolom PPN yang dikenali, jadi nilai tidak dibandingkan. Hanya keberadaan dan nomor fakturnya.</div>`}
+    ${S.data ? `<p class="muted">Faktur di Zahir periode ${dmy(S.d1)} s/d ${dmy(S.d2)}: ${out.length}. Masalah ditampilkan paling atas. Selisih dianggap sama bila kurang dari Rp1 (pembulatan).</p>` : ""}
+    ${table([["No. faktur"],["Pelanggan"],["PPN Zahir","r"],["PPN Coretax","r"],["Selisih","r"],["Nomor faktur pajak"],["Hasil"]], rows)}
+    ${only.length ? `<h2 style="margin-top:16px">Hanya ada di Coretax (${only.length})</h2><div class="muted">Tidak ada di daftar Zahir periode ini. Bisa faktur dari periode lain, atau dibuat manual di Coretax.</div>
+      ${table([["Referensi"],["Nomor faktur pajak"],["Status Coretax"],["PPN Coretax","r"]], only.map(({ref, c}) => [esc(ref.toUpperCase()), esc(c.num || "-"), esc(c.st || "-"), c.ppn != null ? money(c.ppn) : "-"]))}` : ""}`;
+}
+
+/* ---------- data pembeli lewat Excel & cadangan pengaturan ---------- */
+const BUYER_ISSUE = /NPWP\/NIK|ID TKU pembeli|Nama pembeli|Alamat|negara|dokumen|pembeli/i;
+function buyerRows(onlyTodo) {
+  const m = new Map();
+  for (const f of S.data ? S.data.faktur : []) {
+    const x = m.get(f.cust) || {cust:f.cust, name:f["Nama Pembeli"], idtype:f["Jenis ID Pembeli"], npwp:f["NPWP/NIK Pembeli"], docno:f["Nomor Dokumen"], tku:f["ID TKU Pembeli"],
+      address:f["Alamat Pembeli"], email:f["Email Pembeli"], country:f["Negara Pembeli"], count:0, todo:new Set()};
+    x.count++; for (const i of f.issues) if (BUYER_ISSUE.test(i)) x.todo.add(i);
+    m.set(f.cust, x);
+  }
+  return [...m.values()].map(x => ({...x, todo:[...x.todo].join("; ")})).filter(x => !onlyTodo || x.todo);
+}
+function buyersTab() {
+  const all = buyerRows(false), todo = all.filter(x => x.todo).length;
+  return `<div class="card stack"><h1>Data pembeli lewat Excel</h1>
+    <div class="muted">Untuk banyak pelanggan sekaligus: unduh daftarnya, isi NPWP/NIK dan alamat di Excel, lalu unggah kembali. Sel yang dikosongkan tidak mengubah apa pun. Hasilnya disimpan per pelanggan di browser ini, sama seperti mengisi di Cek &amp; Lengkapi.</div>
+    ${S.data ? `<div class="note">${all.length} pelanggan di periode ${dmy(S.d1)} s/d ${dmy(S.d2)}, ${todo} di antaranya masih perlu dilengkapi.</div>
+      <div class="row"><label class="chk"><input type="checkbox" id="buyersTodo" ${todo ? "checked" : ""}> Hanya yang perlu dilengkapi</label>
+        <button type="button" class="btn" id="buyersDl">Unduh daftar pembeli (Excel)</button></div>
+      ${field("Unggah daftar yang sudah diisi (.xlsx)", '<input type="file" id="buyersFile" accept=".xlsx">')}
+      <div class="muted">Isi kolom NPWP/NIK sebagai teks (file unduhan sudah diatur begitu). Jenis ID: TIN, NIK, Paspor, atau Lainnya. Jangan menghapus kolom Kode pelanggan.</div>`
+    : `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu, supaya daftar pelanggannya ada.</p>`}</div>`;
+}
+const readB64 = file => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] || ""); r.onerror = () => fail(new Error("File tidak bisa dibaca.")); r.readAsDataURL(file); });
+async function buyersDownload() {
+  const rows = buyerRows(!!$("buyersTodo")?.checked);
+  if (!rows.length) return toast("Tidak ada pelanggan yang perlu dilengkapi.");
+  save(await (await api("/api/buyers/xlsx", {rows}, true)).blob(), "Daftar_pembeli.xlsx");
+  toast(`${rows.length} pelanggan diunduh.`);
+}
+async function buyersApply(file) {
+  if (file.size > 2.8 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 2,8 MB).");
+  const r = await api("/api/buyers/read", {data: await readB64(file)});
+  const now = new Map(buyerRows(false).map(x => [x.cust, x]));
+  let changed = 0, unknown = 0;
+  for (const row of r.rows) {
+    const cur = now.get(row.cust);
+    if (!cur) { unknown++; continue; }
+    let did = false;
+    for (const k of BUYER) if (k in row && row[k] !== String(cur[k] ?? "")) { (S.custEdits[row.cust] ||= {})[k] = row[k]; did = true; }
+    // NPWP/NIK berubah tapi ID TKU tidak ikut diubah di Excel: kosongkan supaya dibentuk ulang dari NPWP yang baru
+    if (row.npwp && row.npwp !== String(cur.npwp ?? "") && (!row.tku || row.tku === String(cur.tku ?? ""))) (S.custEdits[row.cust] ||= {}).tku = "";
+    if (did) changed++;
+  }
+  store.set(S.slug + "_customers", S.custEdits);
+  const before = S.data.faktur.filter(f => !f.issues.length).length;
+  await load(true);
+  S.tab.defaults = "pembeli"; go("defaults");
+  const gained = S.data.faktur.filter(f => !f.issues.length).length - before;
+  toast(`${changed} pelanggan diperbarui${gained > 0 ? `, ${gained} faktur kini siap` : ""}.${unknown ? ` ${unknown} dilewati (tidak ada di periode ini).` : ""}${r.warnings.length ? " " + r.warnings[0] : ""}`, !!r.warnings.length);
+}
+
+const BACKUP_KEYS = {settings:"object", invoices:"object", customers:"object", items:"object", nsfp:"object", exported:"array", history:"array"};
+function backupTab() {
+  return `<div class="card stack"><h1>Cadangan pengaturan</h1>
+    <div class="muted">Semua isian perusahaan ini (default, koreksi pembeli dan barang, nomor faktur pajak, riwayat export) disimpan di browser. Unduh cadangannya untuk memindahkan ke komputer lain atau berjaga-jaga bila data browser terhapus.</div>
+    <div class="row"><button type="button" class="btn" id="backupDl">Unduh cadangan (.json)</button></div>
+    ${field("Pulihkan dari cadangan (.json)", '<input type="file" id="backupFile" accept=".json,application/json">')}
+    <div class="note">Cadangan <b>tidak berisi kata sandi atau token login</b>, tetapi memuat data pembeli (NPWP, alamat). Simpan di tempat yang aman. Memulihkan akan <b>menimpa</b> isian perusahaan yang sedang dibuka.</div></div>`;
+}
+function backupDownload() {
+  const data = {};
+  for (const k of Object.keys(BACKUP_KEYS)) data[k] = store.get(S.slug + "_" + k, BACKUP_KEYS[k] === "array" ? [] : {});
+  const blob = new Blob([JSON.stringify({app:"zahir-erp-coretax", version:VERSION, slug:S.slug, company:S.company, at:new Date().toISOString(), data}, null, 1)], {type:"application/json"});
+  save(blob, `Cadangan_${S.slug.replace(/[^\w.-]/g, "_")}_${new Date().toISOString().slice(0, 10)}.json`);
+  toast("Cadangan diunduh.");
+}
+async function backupRestore(file) {
+  if (file.size > 2.8 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 2,8 MB).");
+  let d;
+  try { d = JSON.parse(await file.text()); } catch { throw new Error("File bukan cadangan yang valid."); }
+  if (!d || d.app !== "zahir-erp-coretax" || !d.data || typeof d.data !== "object") throw new Error("File ini bukan cadangan Zahir ERP - Coretax.");
+  const ok = Object.entries(BACKUP_KEYS).filter(([k, t]) => k in d.data && (t === "array" ? Array.isArray(d.data[k]) : d.data[k] && typeof d.data[k] === "object" && !Array.isArray(d.data[k])));
+  if (!ok.length) throw new Error("Cadangan kosong atau rusak.");
+  const same = d.slug === S.slug;
+  if (!await ask("Pulihkan cadangan?", `Cadangan dari "${d.company || d.slug}" (${String(d.at || "").slice(0, 10) || "tanggal tidak tercatat"}) akan menimpa isian untuk "${S.company}" di browser ini.${same ? "" : " Perhatian: cadangan ini berasal dari perusahaan lain."}`, "Pulihkan", !same)) return;
+  for (const [k] of ok) store.set(S.slug + "_" + k, d.data[k]);
+  await openCompany(S.slug);
+  toast("Cadangan dipulihkan.");
+}
+
 async function readNsfp(file, cols) {
   if (file.size > 2.8 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 2,8 MB). Ekspor per masa pajak.");
   const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] || ""); r.onerror = () => fail(new Error("File tidak bisa dibaca.")); r.readAsDataURL(file); });
   const r = await api("/api/nsfp", {name:file.name, data, ...cols});
-  if (r.ref_col === null || r.num_col === null) { S.pick = {headers:r.headers, file}; return go("report"); }
-  S.pick = null;
+  if (r.ref_col === null || r.num_col === null) { if (!S.pick) S.from = S.report; S.report = "nsfp"; S.pick = {headers:r.headers, file}; return go("report"); }
+  S.pick = null; if (S.from) { S.report = S.from; S.from = ""; }
+  S.ctx = r.all || []; store.set(S.slug + "_coretax", S.ctx.length > 8000 ? [] : S.ctx);   // terlalu besar: hanya di memori sesi ini
   const found = Object.entries(r.found), skip = r.skipped;
   for (const [ref, v] of found) S.nsfp[ref] = v;
   if (found.length) store.set(S.slug + "_nsfp", S.nsfp);
@@ -666,17 +822,18 @@ function go(view) {
 /* ---------- aksi ---------- */
 async function download(fmt) {
   const ready = chosen().filter(f => !f.issues.length), ids = ready.map(f => f.id);
-  let blob;
+  let blob, zip = false;
   if (fmt === "xml") {
-    S.xml ||= await (await api("/api/export/xml", payload({ids}), true)).text();
-    blob = new Blob([S.xml], {type:"application/xml"});
+    const max = +S.settings.xml_max || 0;
+    if (max && ids.length > max) { blob = await (await api("/api/export/xml", payload({ids, max}), true)).blob(); zip = true; }
+    else { S.xml ||= await (await api("/api/export/xml", payload({ids}), true)).text(); blob = new Blob([S.xml], {type:"application/xml"}); }
   } else blob = await (await api("/api/export/xlsx", payload({ids}), true)).blob();
-  save(blob, `Faktur_Keluaran_${S.d1}_${S.d2}.${fmt}`);
+  save(blob, `Faktur_Keluaran_${S.d1}_${S.d2}.${zip ? "zip" : fmt}`);
   S.history.unshift({at:Date.now(), fmt, period:`${S.d1} s/d ${S.d2}`, rows:ready.map(f => ({id:f.id, ref:f.Referensi, ppn:f.ppn}))});
   S.history = S.history.slice(0, 50); store.set(S.slug + "_history", S.history);
   ids.forEach(id => S.done.add(id)); store.set(S.slug + "_exported", [...S.done]);
   go("export");
-  toast(`${ready.length} faktur diunduh (${fmt === "xml" ? "XML" : "Excel"}).`);
+  toast(zip ? `${ready.length} faktur diunduh dalam ${Math.ceil(ready.length / S.settings.xml_max)} file XML (ZIP).` : `${ready.length} faktur diunduh (${fmt === "xml" ? "XML" : "Excel"}).`);
 }
 function save(blob, name) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click();
@@ -748,6 +905,8 @@ document.addEventListener("click", async e => {
   if (b.id === "simReset") { if (await ask("Kosongkan simulasi?", "Semua faktur di simulasi dihapus. Data di Zahir dan Coretax tidak berubah.", "Kosongkan", true)) { S.sim = newSim(); go("sim"); } return; }
   if (b.id === "simClose") { S.sim.open = ""; return go("sim"); }
   if (d.simopen) { S.sim.open = d.simopen; go("sim"); return $("simDetail").scrollIntoView({behavior:"smooth", block:"start"}); }
+  if (b.id === "buyersDl") return run(b, buyersDownload);
+  if (b.id === "backupDl") return backupDownload();
   if (b.id === "xlsx") return run(b, () => download("xlsx"));
   if (b.id === "nsfpApply") {
     if (!$("refCol").value || !$("numCol").value) return toast("Pilih kedua kolom dulu.", true);
@@ -755,7 +914,7 @@ document.addEventListener("click", async e => {
   }
   if (b.id === "nsfpClear") {
     if (!await ask("Hapus semua nomor faktur pajak?", "Nomor yang tersimpan di browser ini dihapus. Nomor di Coretax tidak berubah.", "Hapus", true)) return;
-    S.nsfp = {}; store.set(S.slug + "_nsfp", S.nsfp); return go("report");
+    S.nsfp = {}; S.ctx = []; store.set(S.slug + "_nsfp", S.nsfp); store.set(S.slug + "_coretax", []); return go("report");
   }
   if (b.id === "csv") {
     $("reportBody").classList.add("all");
@@ -787,6 +946,8 @@ document.addEventListener("change", e => {
     paginate($("view"), S.view); return $("view").querySelectorAll(".scroller").forEach(x => x.scrollTo(0, 0));
   }
   if (t.id === "pick") { const id = t.value; return leave().then(yes => { if (yes) { S.current = id; go("review"); } else t.value = S.current; }); }
+  if (t.id === "buyersFile") { const file = t.files[0]; t.value = ""; return file && run(null, () => buyersApply(file)); }
+  if (t.id === "backupFile") { const file = t.files[0]; t.value = ""; return file && run(null, () => backupRestore(file)); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya
@@ -900,7 +1061,7 @@ document.addEventListener("submit", e => {
     const lama = npwp.length === 15;                 // NPWP badan format lama: 16 digit = 0 + 15 digit
     if (lama) { npwp = "0" + npwp; if (tku.length === 21) tku = "0" + tku; }
     S.settings = {...S.settings, unit_map:map, npwp, tku, kode_trx:v("kode_trx"), kode_a:v("kode_a"), kode_b:v("kode_b"),
-      vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), nontax:v("nontax"), line_note:v("line_note"), price_incl_tax:v("incl") === "1", dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
+      vat_rate:+v("vat_rate"), discount_mode:v("discount_mode"), nontax:v("nontax"), line_note:v("line_note"), price_incl_tax:v("incl") === "1", xml_max:+v("xml_max"), dpp_lain_codes:v("dpp_lain").split(",").map(x => x.trim()).filter(Boolean).map(x => x.padStart(2, "0"))};
     store.set(S.slug + "_settings", S.settings);
     if (S.data) await load(true);
     if (npwp.length !== 16) { go("defaults"); toast(`NPWP penjual ${npwp ? "baru " + npwp.length + " digit" : "belum diisi"}, harus 16 digit.`, true); return; }

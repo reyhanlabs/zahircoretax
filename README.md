@@ -60,3 +60,10 @@ File `.env` tidak dibaca otomatis; set variabelnya di terminal atau di dashboard
 ## Versi
 
 Nomor versi tampil di pojok kiri bawah menu dan di halaman login. Daftar perubahan ada di **Panduan → Riwayat versi**. Sumbernya satu file, `public/changelog.js`: setiap rilis, tambahkan entri baru di paling atas (fitur baru menaikkan angka tengah, perbaikan kecil angka terakhir).
+
+## Fitur tambahan (1.3.0)
+
+- `nsfp.py` kini juga membaca kolom DPP/PPN dan semua baris ekspor Coretax (untuk Laporan → Rekonsiliasi dengan Coretax).
+- `buyers.py`: daftar pembeli ke/dari Excel (`/api/buyers/xlsx`, `/api/buyers/read`).
+- `/api/export/xml` menerima `max` (faktur per file); bila faktur lebih banyak, hasilnya ZIP berisi beberapa XML.
+- Cadangan pengaturan dibuat di browser (tanpa server), isinya hanya data perusahaan yang dibuka.

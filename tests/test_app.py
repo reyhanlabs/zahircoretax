@@ -580,3 +580,54 @@ def test_client_go2_id_secret_dan_bulan_utc():
     js = ('n=(0,x.L2)(),r=(0,x.i$)(),o=a.encode("".concat(n,":").concat((0,m.default)().utc().format("MMYY")).concat(r)),'
           'L2:()=>localStorage.getItem("onpremise-client-id")||"myid1234",i$:()=>localStorage.getItem("onpremise-client-secret")||"sec9999999"')
     assert appmod._scan(js) == [("mmyy", "myid1234", "sec9999999", 0)]
+
+
+def test_nsfp_baca_dpp_ppn_dan_semua_baris(client):
+    import base64
+    n = lambda k, i: f"010{k}00000000{i:04d}"[:17].ljust(17, "0")
+    csv = ("Referensi;Nomor Faktur Pajak;Status;DPP;PPN;PPnBM\n"
+           "INV-001;" + n("1", 1) + ";APPROVED;12.000.000;1.320.000;0\n"
+           "INV-002;;DRAFT;6.000.000,00;660.000,00;0\n"
+           "INV-003;" + n("2", 3) + ";CANCELED;1.000;110;0\n").encode()
+    r = client.post("/api/nsfp", json={"name": "x.csv", "data": base64.b64encode(csv).decode()}, headers=DEMO).get_json()
+    assert (r["dpp_col"], r["ppn_col"]) == (3, 4)
+    by = {a[0]: a for a in r["all"]}
+    assert by["inv-001"][3:5] == [12000000.0, 1320000.0] and by["inv-001"][5] is False
+    assert by["inv-002"][1] == "" and by["inv-002"][3:5] == [6000000.0, 660000.0] and by["inv-002"][5] is False   # draft = belum terbit
+    assert by["inv-003"][5] is True          # dibatalkan tetap tercatat untuk rekonsiliasi
+
+
+def test_xml_dipecah_per_file(client):
+    import io, zipfile
+    ids = [f["id"] for f in preview(client)["faktur"] if not f["issues"]]
+    assert len(ids) >= 30
+    r = client.post("/api/export/xml", json=body(ids=ids, max=15), headers=DEMO)
+    assert r.status_code == 200 and r.mimetype == "application/zip"
+    z = zipfile.ZipFile(io.BytesIO(r.data))
+    names = sorted(z.namelist())
+    assert names[0].endswith("bagian_01_dari_%02d.xml" % -(-len(ids) // 15))
+    counts = [len(ET.fromstring(z.read(n)).findall(".//TaxInvoice")) for n in names]
+    assert sum(counts) == len(ids) and max(counts) <= 15
+    whole = client.post("/api/export/xml", json=body(ids=ids), headers=DEMO)      # tanpa max = satu file seperti biasa
+    assert whole.mimetype == "application/xml"
+
+
+def test_pembeli_excel_bolak_balik(client):
+    import base64, io
+    from openpyxl import load_workbook
+    rows = [{"cust": "c1", "name": "PT Satu", "idtype": "TIN", "npwp": "0012345678901000", "docno": "", "tku": "", "address": "Jl. A", "email": "", "country": "IDN", "count": 3, "todo": "Alamat"},
+            {"cust": "c2", "name": "Budi", "idtype": "Other ID", "npwp": "0000000000000000", "count": 1, "todo": ""}]
+    r = client.post("/api/buyers/xlsx", json={"rows": rows}, headers=DEMO)
+    assert r.status_code == 200
+    ws = load_workbook(io.BytesIO(r.data)).active
+    assert ws["D2"].value == "0012345678901000" and ws["D2"].number_format == "@"      # NPWP tetap teks 16 digit
+    assert ws["C3"].value == "Lainnya"
+    ws["C3"].value, ws["D3"].value, ws["E3"].value, ws["B3"].value = "nik", "3201010101010001", "'3201010101010001", ""
+    ws["C2"].value = "salah"
+    buf = io.BytesIO(); ws.parent.save(buf)
+    out = client.post("/api/buyers/read", json={"data": base64.b64encode(buf.getvalue()).decode()}, headers=DEMO).get_json()
+    by = {x["cust"]: x for x in out["rows"]}
+    assert by["c2"] == {"cust": "c2", "idtype": "National ID", "npwp": "3201010101010001", "docno": "3201010101010001"}   # sel kosong tidak mengubah apa pun
+    assert "idtype" not in by["c1"] and by["c1"]["name"] == "PT Satu"
+    assert any("Jenis ID" in w for w in out["warnings"])
+    assert client.post("/api/buyers/read", json={"data": base64.b64encode(b"bukan excel").decode()}, headers=DEMO).status_code == 400

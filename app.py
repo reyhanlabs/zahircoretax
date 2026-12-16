@@ -16,6 +16,7 @@ from werkzeug.exceptions import HTTPException
 import core
 import demo
 import nsfp
+import buyers
 import rules
 import simulate
 
@@ -492,6 +493,20 @@ def selected(b):
     return fak, [d for d in det if d["Baris"] in rows]
 
 
+def xml_zip(fak, det, npwp, mx):
+    """Pecah faktur menjadi beberapa file XML (maksimal `mx` faktur per file), dikemas dalam satu ZIP."""
+    import io, zipfile
+    parts = [fak[i:i + mx] for i in range(0, len(fak), mx)]
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, part in enumerate(parts, 1):
+            rows = {r["BARIS"] for r in part}
+            z.writestr(f"Faktur_Keluaran_bagian_{n:02d}_dari_{len(parts):02d}.xml",
+                       core.build_xml(part, [d for d in det if d["Baris"] in rows], npwp).getvalue())
+    out.seek(0)
+    return out
+
+
 @app.post("/api/export/<fmt>")
 def export(fmt):
     if fmt not in ("xlsx", "xml"): raise ApiError("Format tidak dikenal.", 404)
@@ -499,6 +514,10 @@ def export(fmt):
     fak, det = selected(b)
     fak = [rules.coretax_buyer(r) for r in fak]
     npwp = rules.digits((b.get("settings") or {}).get("npwp"))
+    mx = b.get("max")
+    if fmt == "xml" and isinstance(mx, int) and 0 < mx < len(fak):
+        return send_file(xml_zip(fak, det, npwp, mx), mimetype="application/zip", as_attachment=True,
+                         download_name=f"Faktur_Keluaran_{b['d1']}_{b['d2']}.zip")
     buf = core.build_xlsx(fak, det, npwp) if fmt == "xlsx" else core.build_xml(fak, det, npwp)
     mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if fmt == "xlsx" else "application/xml"
     return send_file(buf, mimetype=mime, as_attachment=True, download_name=f"Faktur_Keluaran_{b['d1']}_{b['d2']}.{fmt}")
@@ -515,6 +534,29 @@ def read_nsfp():
     col = lambda k: b[k] if isinstance(b.get(k), int) else None
     try: return jsonify(nsfp.parse(str(b.get("name") or ""), data, col("ref_col"), col("num_col")))
     except ValueError as ex: raise ApiError(str(ex))
+
+
+@app.post("/api/buyers/xlsx")
+def buyers_xlsx():
+    """Susun daftar pelanggan menjadi file Excel. Isinya berasal dari browser; tidak membaca Zahir."""
+    if not request.headers.get("Authorization", "")[7:].strip(): raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
+    rows = body().get("rows")
+    if not isinstance(rows, list) or not rows: raise ApiError("Tidak ada pelanggan untuk diunduh.")
+    rows = [r for r in rows if isinstance(r, dict)]
+    return send_file(buyers.build(rows), mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                     as_attachment=True, download_name="Daftar_pembeli.xlsx")
+
+
+@app.post("/api/buyers/read")
+def buyers_read():
+    """Baca daftar pelanggan yang sudah diisi. File tidak disimpan."""
+    if not request.headers.get("Authorization", "")[7:].strip(): raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
+    try: data = base64.b64decode(str(body().get("data") or ""), validate=True)
+    except ValueError: raise ApiError("File tidak bisa dibaca.")
+    if not data: raise ApiError("File kosong.")
+    try: rows, warn = buyers.read(data)
+    except ValueError as ex: raise ApiError(str(ex))
+    return jsonify(rows=rows, warnings=warn[:20])
 
 
 @app.post("/api/simulate")

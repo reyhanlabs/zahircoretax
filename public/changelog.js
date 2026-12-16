@@ -2,6 +2,13 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.3.0", date: "2026-12-16", items: [
+    "Laporan baru: Rekonsiliasi dengan Coretax (cocokkan faktur Zahir dengan ekspor Coretax: belum ada, nilai PPN beda, belum bernomor, dibatalkan).",
+    "Laporan baru: Ringkasan per masa pajak, lengkap dengan batas lapor SPT Masa PPN.",
+    "Generate XML: bila faktur lebih banyak dari batas per file (bawaan 1.000), hasilnya dipecah otomatis ke beberapa file XML dalam satu ZIP. Batasnya bisa diubah di Default & Mapping.",
+    "Default & Mapping → Data pembeli: unduh daftar pelanggan, isi di Excel, unggah kembali.",
+    "Default & Mapping → Cadangan: unduh dan pulihkan semua isian perusahaan (tanpa kata sandi atau token).",
+    "FAQ: kategori baru Pesan error Coretax, dan pertanyaan tambahan (total kini 75)."]},
   {v: "1.2.1", date: "2026-12-16", items: [
     "Perusahaan contoh (demo) langsung berisi NPWP, ID TKU, dan nilai default lengkap, jadi bisa langsung dicoba dari Pilih Transaksi."]},
   {v: "1.2.0", date: "2026-12-16", items: [
