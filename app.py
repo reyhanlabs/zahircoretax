@@ -512,7 +512,7 @@ def export_table():
     """Isi tabel yang sama persis dengan sheet Faktur dan DetailFaktur di Excel Coretax (tanpa membuat file)."""
     b = body()
     fak, det = selected(b)
-    fak = [rules.coretax_buyer(r) for r in fak]
+    fak, det = core.renumber([rules.coretax_buyer(r) for r in fak], det)
     rows = lambda rs, cols: [[core.clean(r.get(c)) for c in cols] for r in rs]
     return jsonify(npwp=rules.digits((b.get("settings") or {}).get("npwp")),
                    faktur={"cols": core.FAKTUR_COLS, "rows": rows(fak, core.FAKTUR_COLS)},

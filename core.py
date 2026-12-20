@@ -579,7 +579,17 @@ def clean(v):
     return re.sub(r"\s+", " ", _BAD_CHARS.sub(" ", v)).strip()
 
 
+def renumber(fak, det):
+    """Nomor BARIS di Excel Coretax = urutan faktur yang diexport (1, 2, 3, ...), bukan urutan di data sumber.
+    Baris detail ikut dinomori ulang dan dikelompokkan per faktur, sesuai template DJP."""
+    new = {r["BARIS"]: n for n, r in enumerate(fak, 1)}
+    fak2 = [{**r, "BARIS": new[r["BARIS"]]} for r in fak]
+    det2 = sorted(({**d, "Baris": new[d["Baris"]]} for d in det if d["Baris"] in new), key=lambda d: d["Baris"])
+    return fak2, det2
+
+
 def build_xlsx(fak, det, npwp):
+    fak, det = renumber(fak, det)
     wb = Workbook()
     ws = wb.active; ws.title = "Faktur"
     ws.append(["NPWP Penjual", npwp]); ws.append([])
