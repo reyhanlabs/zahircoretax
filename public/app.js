@@ -368,6 +368,22 @@ const GUIDE = [
 ];
 
 // ---------- tab dan halaman bernomor: semua isian tetap ada di DOM, yang tidak aktif hanya disembunyikan ----------
+// preview tabel Coretax: isinya diambil dari server, sama persis dengan sheet Faktur dan DetailFaktur di Excel
+const TABLE_CAP = 500;
+const tableFresh = ready => S.table && S.table.data === S.data && S.table.key === ready.map(f => f.id).join(",");
+function sheetHtml(s) {
+  const num = i => typeof s.rows[0]?.[i] === "number";
+  const shown = S.tableAll ? s.rows : s.rows.slice(0, TABLE_CAP);
+  const more = s.rows.length - shown.length;
+  return `<div class="scroller all">${table(s.cols.map((c, i) => [esc(c), num(i) ? "r" : ""]),
+    shown.map(r => r.map(v => typeof v === "number" ? esc(nf.format(v)) : esc(v))))}</div>
+    ${more > 0 ? `<div class="note">Menampilkan ${shown.length} dari ${s.rows.length} baris. <button type="button" class="link" id="tableAll">Tampilkan semua</button> (file unduhan selalu lengkap).</div>` : ""}`;
+}
+function coretaxTable() {
+  const t = S.table;
+  return `<div class="card stack"><div class="muted">Isinya sama persis dengan Excel dan XML yang akan diunduh: ${t.faktur.rows.length} faktur dan ${t.detail.rows.length} baris barang/jasa. NPWP penjual: <b>${esc(t.npwp) || "belum diisi"}</b>. Bila sudah sesuai, lanjut Unduh XML atau Unduh Excel di atas.</div>
+    ${tabs("coretax", [["faktur", `Faktur (${t.faktur.rows.length})`, sheetHtml(t.faktur)], ["detail", `DetailFaktur (${t.detail.rows.length})`, sheetHtml(t.detail)]])}</div>`;
+}
 function tabs(key, items) {
   const cur = items.some(t => t[0] === S.tab[key]) ? S.tab[key] : items[0][0];
   return `<div class="tabs noprint" role="tablist">${items.map(([id, label]) => `<button type="button" role="tab" aria-selected="${id === cur}" data-tab="${key}:${id}">${label}</button>`).join("")}</div>
@@ -523,7 +539,7 @@ const VIEWS = {
     const cells = f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn)];
     return `<div class="stack export-view">${notes()}<div class="card stack"><h1>${ready.length} faktur siap diexport</h1>
       <dl class="nums total">${[["DPP", sum(ready,"dpp")], ["DPP nilai lain", sum(ready,"other")], ["PPN", sum(ready,"ppn")]].map(([n, v]) => `<div><dt>${n} (Rp)</dt><dd>${money(v)}</dd></div>`).join("")}</dl>
-      <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn b" id="toSim" ${off}>Coba di Simulasi ›</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
+      <div class="row"><button class="btn" id="download" ${off}>Unduh XML</button><button class="btn b" id="toSim" ${off}>Coba di Simulasi ›</button><button class="btn o" id="makeTable" ${off}>Preview tabel Coretax</button><button class="btn o" id="makeXml" ${off}>Preview XML</button>
         <button class="btn o" id="xlsx" ${off}>Unduh Excel</button></div>
       ${+S.settings.xml_max && ready.length > +S.settings.xml_max ? `<div class="note">${ready.length} faktur akan dipecah menjadi ${Math.ceil(ready.length / S.settings.xml_max)} file XML (maksimal ${S.settings.xml_max} per file) dalam satu ZIP. Ubah batasnya di Default &amp; Mapping.</div>` : ""}
       <div class="muted">XML diimpor di Coretax: e-Faktur → Pajak Keluaran → Impor Data, lalu Upload Faktur. Excel berisi template faktur untuk converter Coretax. Setiap unduhan menandai faktur sebagai "Sudah diexport".</div></div>
@@ -531,6 +547,7 @@ const VIEWS = {
         ...(ready.length ? [["siap", `Faktur yang diexport (${ready.length})`, `<div class="card list"><div class="scroller all">${table(head, ready.map(cells))}</div></div>`]] : []),
         ...(bad.length ? [["belum", `Belum lengkap (${bad.length})`, `<div class="card list"><div class="note issues">${bad.length} faktur belum lengkap dan <b>tidak ikut</b> diexport.</div>
           <div class="scroller all">${table([["Faktur"],["Pelanggan"],["Status"],["","r"]], bad.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), status(f), fixButton(f)]))}</div></div>`]] : []),
+        ...(tableFresh(ready) ? [["tabel", "Tabel Coretax", coretaxTable()]] : []),
         ...(S.xml ? [["xml", "Preview XML", `<div class="card list"><div class="scroller all"><pre>${esc(xml)}</pre></div></div>`]] : [])])}</div>`;
   }],
 
@@ -981,6 +998,12 @@ document.addEventListener("click", async e => {
     store.set(S.slug + "_invoices", S.invoiceEdits); store.set(S.slug + "_items", S.itemEdits);
     await load(true); go("review"); toast("Koreksi dihapus.");
   }); }
+  if (b.id === "makeTable") return run(b, async () => {
+    const ids = chosen().filter(f => !f.issues.length).map(f => f.id);
+    const r = await api("/api/export-table", payload({ids}));
+    S.table = {...r, data:S.data, key:ids.join(",")}; S.tableAll = false; S.tab.export = "tabel"; go("export");
+  });
+  if (b.id === "tableAll") { S.tableAll = true; return go("export"); }
   if (b.id === "makeXml") return run(b, async () => {
     const ids = chosen().filter(f => !f.issues.length).map(f => f.id);
     S.xml = await (await api("/api/export/xml", payload({ids}), true)).text(); S.tab.export = "xml"; go("export");

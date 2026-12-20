@@ -507,6 +507,18 @@ def xml_zip(fak, det, npwp, mx):
     return out
 
 
+@app.post("/api/export-table")
+def export_table():
+    """Isi tabel yang sama persis dengan sheet Faktur dan DetailFaktur di Excel Coretax (tanpa membuat file)."""
+    b = body()
+    fak, det = selected(b)
+    fak = [rules.coretax_buyer(r) for r in fak]
+    rows = lambda rs, cols: [[core.clean(r.get(c)) for c in cols] for r in rs]
+    return jsonify(npwp=rules.digits((b.get("settings") or {}).get("npwp")),
+                   faktur={"cols": core.FAKTUR_COLS, "rows": rows(fak, core.FAKTUR_COLS)},
+                   detail={"cols": core.DETAIL_COLS, "rows": rows(det, core.DETAIL_COLS)})
+
+
 @app.post("/api/export/<fmt>")
 def export(fmt):
     if fmt not in ("xlsx", "xml"): raise ApiError("Format tidak dikenal.", 404)
