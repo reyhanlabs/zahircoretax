@@ -68,7 +68,17 @@ const select = (id, list, cur) => `<select id="${id}">${options(list, cur)}</sel
 const trxList = () => S.cfg.kode_trx.map(([c, n]) => [c, `${c} - ${n}`]);
 const refList = (map, trx) => [["", "Pilih (khusus 07/08)"], ...(map[trx] || []).map(([c, n]) => [c, `${c} - ${n}`])];
 const lineKey = d => d.key;
-const linesOf = f => S.data.detail.filter(d => d.Baris === f.BARIS);
+// baris barang per faktur, diindeks sekali per data: menyaring seluruh detail untuk tiap faktur (O(faktur x baris)) membuat browser macet pada data besar
+let lineIdx = {src:null, n:-1, map:null};
+const linesOf = f => {
+  const d = S.data.detail;
+  if (lineIdx.src !== d || lineIdx.n !== d.length) {
+    const map = new Map();
+    for (const x of d) { const a = map.get(x.Baris); if (a) a.push(x); else map.set(x.Baris, [x]); }
+    lineIdx = {src:d, n:d.length, map};
+  }
+  return lineIdx.map.get(f.BARIS) || [];
+};
 // kurs faktur (1 = Rupiah); satu faktur = satu transaksi Zahir, jadi kursnya sama di semua barisnya
 const kursOf = f => linesOf(f).map(d => +d.Kurs || 1).find(k => k !== 1) || 1;
 // nomor seri faktur pajak disimpan per nomor faktur Zahir; yang sudah bernomor pasti sudah masuk Coretax
