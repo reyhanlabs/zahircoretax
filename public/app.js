@@ -555,16 +555,21 @@ const VIEWS = {
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
-    const has = S.report === "history" ? S.history.length > 0 : S.report === "nsfp" ? all.length > 0 || Object.keys(S.nsfp).length > 0 : all.length > 0;
-    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["masa","Ringkasan per masa pajak"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["ctx","Rekonsiliasi dengan Coretax"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
+    const has = S.report === "history" ? S.history.length > 0 : S.report === "nsfp" ? all.length > 0 || Object.keys(S.nsfp).length > 0 : S.report === "pm" ? pmRows().length > 0 : all.length > 0;
+    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["masa","Ringkasan per masa pajak"],["a2","Daftar Pajak Keluaran (Lampiran A-2)"],["jenis","Rekap per jenis penyerahan dan tarif"],["cust","Rekap per pelanggan"],["pm","Pajak Masukan (Lampiran B-2, dari Coretax)"],["spt","Ringkasan SPT Masa PPN (indikatif)"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["ctx","Rekonsiliasi dengan Coretax"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
       <button class="btn o" id="csv" ${has ? "" : "disabled"}>Unduh CSV</button><button class="btn" id="print" ${has ? "" : "disabled"}>Cetak / PDF</button></div>`;
     let body;
     if (S.report === "history") body = table([["Waktu"],["Periode"],["Format"],["Faktur","r"],["PPN (Rp)","r"]],
       S.history.map(h => [esc(new Date(h.at).toLocaleString("id-ID")), esc(h.period.split(" s/d ").map(dmy).join(" s/d ")), esc(h.fmt.toUpperCase()), h.rows.length, money(sum(h.rows,"ppn"))]));
     else if (S.report === "nsfp") body = nsfpReport(all);
+    else if (S.report === "pm") body = pmReport();
     else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu.</p>`;
     else if (S.report === "ctx") body = ctxReport(all);
     else if (S.report === "masa") body = masaReport(all);
+    else if (S.report === "a2") body = a2Report(all);
+    else if (S.report === "jenis") body = jenisReport(all);
+    else if (S.report === "cust") body = custReport(all);
+    else if (S.report === "spt") body = sptReport(all);
     else if (S.report === "item") {
       const m = new Map();
       for (const d of S.data.detail) { const k = d["Nama Barang Jasa"] || "(tanpa nama)", x = m.get(k) || {q:0, dpp:0, ppn:0};
@@ -580,7 +585,7 @@ const VIEWS = {
     } else body = table([["No. faktur"],["Nomor faktur pajak"],["Pelanggan"],["Kode"],["DPP (Rp)","r"],["DPP nilai lain","r"],["PPN (Rp)","r"]],
       all.map(f => [esc(f.Referensi), esc(nsfpOf(f)?.nsfp || "-"), esc(f["Nama Pembeli"]), esc(f["Kode Transaksi"]), money(f.dpp), money(f.other), money(f.ppn)]),
       ["Total","","","", money(sum(all,"dpp")), money(sum(all,"other")), money(sum(all,"ppn"))]);
-    return `<div class="stack report-view">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : S.report === "nsfp" && !S.data ? "Nomor yang tersimpan di browser ini" : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div><div class="scroller all">${body}</div></div></div>`;
+    return `<div class="stack report-view">${pickers}<div class="card" id="reportBody"><div class="between"><div><h1>${esc(S.company)}</h1><div class="muted">${S.report === "history" ? "Semua unduhan dari browser ini" : S.report === "nsfp" && !S.data ? "Nomor yang tersimpan di browser ini" : S.report === "pm" ? `Faktur Pajak Masukan periode ${dmy(S.d1)} s/d ${dmy(S.d2)}` : `Semua faktur periode ${dmy(S.d1)} s/d ${dmy(S.d2)}`}</div></div></div><div class="scroller all">${body}</div></div></div>`;
   }],
 
   defaults: ["Default & Mapping", () => {
@@ -697,6 +702,104 @@ function masaReport(all) {
       ["Sudah pernah diunduh (XML/Excel) dari aplikasi ini", money(cnt(f => S.done.has(f.id)))],
       ["Sudah punya nomor faktur pajak dari Coretax", money(cnt(f => nsfpOf(f)))]])}
     <div class="muted" style="margin-top:8px">Angka ini membantu memeriksa sebelum mengisi SPT di Coretax. Pelaporan SPT sendiri tetap dilakukan di Coretax. Cocokkan juga lewat Laporan → Rekonsiliasi dengan Coretax.</div>`;
+}
+
+/* ---------- laporan untuk SPT Masa PPN: bahan pemeriksaan sebelum lapor; pelaporan tetap dilakukan di Coretax ---------- */
+// pengelompokan kode transaksi mengikuti Formulir 1111 AB (rekapitulasi penyerahan)
+const GROUPS = [["PPN dipungut sendiri", ["01", "04", "06", "09"]], ["PPN dipungut oleh Pemungut PPN", ["02", "03"]], ["PPN tidak dipungut", ["07"]], ["Dibebaskan dari pengenaan PPN", ["08"]]];
+const groupOf = k => (GROUPS.find(([, codes]) => codes.includes(String(k))) || ["Kode transaksi lainnya"])[0];
+const npwpOf = f => String(f["NPWP/NIK Pembeli"] || "").trim();
+const tglOf = f => { const [m, d, y] = String(f["Tanggal Faktur"] || "").split("/"); return y ? `${d}-${m}-${y}` : ""; };   // data: MM/DD/YYYY -> dd-mm-yyyy
+const nw = t => `<span style="white-space:nowrap">${t}</span>`;
+const dmyd = iso => dmy(iso).replace(/\//g, "-");
+const badge = (tone, text) => `<span class="badge ${tone}">${esc(text)}</span>`;
+// nomor faktur yang diganti: baris Coretax berstatus batal/diganti untuk Referensi yang sama, bila faktur ini faktur pengganti (digit 3-4 bukan 00)
+const replacedOf = f => {
+  const n = nsfpOf(f)?.nsfp; if (!n || n.slice(2, 4) === "00") return "";
+  const ref = String(f.Referensi || "").trim().toLowerCase();
+  return [...new Set(S.ctx.filter(r => r[0] === ref && r[5] && r[1] && r[1] !== n).map(r => r[1]))].join(", ");
+};
+const pmRows = () => { if (!S.pm || S.pm.slug !== S.slug) S.pm = {slug:S.slug, rows:store.get(S.slug + "_pm", [])}; return S.pm.rows; };
+const pmInPeriod = r => !r[1] || (r[1] >= S.d1 && r[1] <= S.d2);       // tanggal tidak terbaca tetap ditampilkan dan diberi tanda
+const taxHead = title => `<div class="note"><b>${title}</b><br>Nama PKP: <b>${esc(S.company)}</b> · NPWP: <b>${esc(S.settings.npwp || "belum diisi")}</b> · Masa: <b>${dmy(S.d1)} s/d ${dmy(S.d2)}</b></div>`;
+
+function a2Report(all) {
+  const done = all.filter(nsfpOf), todo = all.filter(f => !nsfpOf(f)), other = all.some(f => f.other);
+  const heads = [["No","r"],["Nama pembeli"],["NPWP / nomor paspor"],["Kode dan nomor seri"],["Tanggal"],["DPP (Rp)","r"],["PPN (Rp)","r"],["PPnBM (Rp)","r"],["Kode dan no. seri FP diganti/diretur"], ...(other ? [["DPP nilai lain (Rp)","r"]] : [])];
+  const rows = all.map((f, i) => [i + 1, esc(f["Nama Pembeli"]), esc(npwpOf(f)), nsfpOf(f) ? nw(esc(nsfpOf(f).nsfp)) : badge("bad", "Belum bernomor"), nw(esc(tglOf(f))),
+    money(f.dpp), money(f.ppn), "0", esc(replacedOf(f)), ...(other ? [money(f.other)] : [])]);
+  const foot = ["", "Jumlah (faktur bernomor)", "", "", "", money(sum(done, "dpp")), money(sum(done, "ppn")), "0", "", ...(other ? [money(sum(done, "other"))] : [])];
+  return `${taxHead("Daftar Pajak Keluaran atas Penyerahan Dalam Negeri dengan Faktur Pajak (Lampiran A-2)")}
+    ${table(heads, rows, foot)}
+    ${todo.length ? `<div class="note issues" style="margin-top:8px"><b>${todo.length} faktur belum bernomor</b> (PPN Rp ${money(sum(todo, "ppn"))}) belum ikut jumlah di atas. Faktur yang belum diunggah ke Coretax tidak akan muncul di draft SPT.</div>` : `<div class="muted" style="margin-top:8px">Semua faktur sudah bernomor.</div>`}
+    <div class="muted" style="margin-top:8px">Susunan kolom mengikuti Formulir 1111 A2. Di Coretax, Lampiran A-2 terisi otomatis dari faktur pajak keluaran yang sudah terbit, jadi daftar ini dipakai untuk mencocokkan baris demi baris sebelum SPT dilaporkan. Kolom DPP berisi DPP sesuai data Zahir${other ? "; DPP nilai lain (kode 04) ditampilkan di kolom paling kanan" : ""}. PPnBM belum dihitung aplikasi ini.</div>`;
+}
+
+function jenisReport(all) {
+  const by = new Map([...GROUPS.map(([g]) => g), "Kode transaksi lainnya"].map(g => [g, {n:0, dpp:0, other:0, ppn:0}]));
+  for (const f of all) { const x = by.get(groupOf(f["Kode Transaksi"])); x.n++; x.dpp += f.dpp; x.other += f.other; x.ppn += f.ppn; }
+  const baris = new Set(all.map(f => f.BARIS)), tr = new Map();
+  for (const d of S.data.detail) if (baris.has(d.Baris)) { const k = +d["Tarif PPN"] || 0, x = tr.get(k) || {n:0, dpp:0, other:0, ppn:0}; x.n++; x.dpp += +d.DPP || 0; x.other += +d["DPP Nilai Lain"] || 0; x.ppn += +d.PPN || 0; tr.set(k, x); }
+  return `${taxHead("Rekap per jenis penyerahan dan tarif")}
+    ${table([["Jenis penyerahan"],["Faktur","r"],["DPP (Rp)","r"],["DPP nilai lain (Rp)","r"],["PPN (Rp)","r"]],
+      [...by].filter(([g, x]) => x.n || g !== "Kode transaksi lainnya").map(([g, x]) => [esc(g), money(x.n), money(x.dpp), money(x.other), money(x.ppn)]),
+      ["Total", money(all.length), money(sum(all, "dpp")), money(sum(all, "other")), money(sum(all, "ppn"))])}
+    <h2 style="margin-top:16px">Per tarif PPN (baris barang/jasa)</h2>
+    ${table([["Tarif PPN"],["Baris","r"],["DPP (Rp)","r"],["DPP nilai lain (Rp)","r"],["PPN (Rp)","r"]],
+      [...tr].sort((a, b) => b[0] - a[0]).map(([k, x]) => [esc(k + "%"), money(x.n), money(x.dpp), money(x.other), money(x.ppn)]),
+      ["Total", money([...tr.values()].reduce((a, x) => a + x.n, 0)), money([...tr.values()].reduce((a, x) => a + x.dpp, 0)), money([...tr.values()].reduce((a, x) => a + x.other, 0)), money([...tr.values()].reduce((a, x) => a + x.ppn, 0))])}
+    <div class="muted" style="margin-top:8px">Pengelompokan kode transaksi mengikuti Formulir 1111 AB: 01, 04, 06, 09 dipungut sendiri; 02, 03 dipungut Pemungut PPN; 07 tidak dipungut; 08 dibebaskan. Di Coretax, angka induk SPT terisi otomatis dari faktur pajak keluaran, jadi rekap ini dipakai untuk memeriksa angkanya.</div>`;
+}
+
+function custReport(all) {
+  const m = new Map();
+  for (const f of all) { const k = npwpOf(f) || f["Nama Pembeli"], x = m.get(k) || {nama:f["Nama Pembeli"], npwp:npwpOf(f), n:0, dpp:0, ppn:0}; x.n++; x.dpp += f.dpp; x.ppn += f.ppn; m.set(k, x); }
+  const total = sum(all, "ppn") || 1;
+  return `${taxHead("Rekap per pelanggan")}
+    ${table([["Pelanggan"],["NPWP / NIK"],["Faktur","r"],["DPP (Rp)","r"],["PPN (Rp)","r"],["% PPN","r"]],
+      [...m.values()].sort((a, b) => b.ppn - a.ppn).map(x => [esc(x.nama), esc(x.npwp), money(x.n), money(x.dpp), money(x.ppn), (x.ppn / total * 100).toFixed(1).replace(".", ",") + "%"]),
+      ["Total", "", money(all.length), money(sum(all, "dpp")), money(sum(all, "ppn")), "100%"])}`;
+}
+
+function pmReport() {
+  const rows = pmRows(), live = rows.filter(r => !r[8] && pmInPeriod(r)), gone = rows.filter(r => r[8] && pmInPeriod(r)), outside = rows.filter(r => !pmInPeriod(r)).length;
+  const pick = `<div class="row noprint">${field("File ekspor Faktur Pajak Masukan dari Coretax (.xlsx / .csv)", '<input type="file" id="pmFile" accept=".xlsx,.csv,.txt">')}${rows.length ? `<button class="btn d" id="pmClear">Hapus data masukan (${rows.length})</button>` : ""}</div>`;
+  const intro = `${taxHead("Daftar Pajak Masukan yang Dapat Dikreditkan atas Perolehan BKP/JKP Dalam Negeri (Lampiran B-2)")}
+    <p>Di Coretax, unduh daftar <b>Faktur Pajak Masukan</b> ke Excel atau CSV, lalu pilih filenya di sini. Mengimpor ulang mengganti data sebelumnya.</p>${pick}`;
+  if (!rows.length) return intro + `<p class="muted">Belum ada file Pajak Masukan.</p>`;
+  const heads = [["No","r"],["Nama penjual"],["NPWP penjual"],["Kode dan nomor seri"],["Tanggal"],["DPP (Rp)","r"],["PPN (Rp)","r"],["PPnBM (Rp)","r"]];
+  const line = (r, i) => [i + 1, esc(r[3]), esc(r[2]), r[9] ? nw(esc(r[0])) : `${nw(esc(r[0]))} ${badge("bad", "Nomor tidak utuh")}`, r[1] ? nw(esc(dmyd(r[1]))) : badge("bad", "Tanggal tidak terbaca"), money(r[4]), money(r[5]), money(r[6])];
+  return `${intro}
+    ${table(heads, live.map(line), ["", "Jumlah", "", "", "", money(live.reduce((a, r) => a + r[4], 0)), money(live.reduce((a, r) => a + r[5], 0)), money(live.reduce((a, r) => a + r[6], 0))])}
+    ${gone.length ? `<h2 style="margin-top:16px">Dibatalkan / diganti (tidak ikut jumlah)</h2>${table(heads, gone.map(line))}` : ""}
+    ${outside ? `<div class="muted" style="margin-top:8px">${outside} faktur di file berada di luar periode ini dan tidak ditampilkan.</div>` : ""}
+    <div class="muted" style="margin-top:8px">Daftar ini berasal dari file Coretax dan belum memeriksa syarat pengkreditan pajak masukan (mis. peruntukan, kode transaksi, dan bukti yang sah). Hasilnya dicocokkan dengan pembukuan pembelian di Zahir.</div>`;
+}
+
+function sptReport(all) {
+  const done = all.filter(nsfpOf), todo = all.filter(f => !nsfpOf(f)), pm = pmRows(), live = pm.filter(r => !r[8] && pmInPeriod(r));
+  const g = new Map([...GROUPS.map(([k]) => k), "Kode transaksi lainnya"].map(k => [k, {n:0, dpp:0, other:0, ppn:0}]));
+  for (const f of done) { const x = g.get(groupOf(f["Kode Transaksi"])); x.n++; x.dpp += f.dpp; x.other += f.other; x.ppn += f.ppn; }
+  const pk = g.get(GROUPS[0][0]).ppn, pmTotal = live.reduce((a, r) => a + r[5], 0), net = pk - pmTotal;
+  const diff = ctxCompare(all).out.filter(o => o.kind === "diff").length;
+  const check = (ok, text, detail) => [ok ? badge("ok", "Sesuai") : badge("bad", "Perlu dicek"), esc(text), esc(detail)];
+  return `${taxHead("Ringkasan SPT Masa PPN (indikatif)")}
+    <h2>I. Penyerahan (faktur keluaran bernomor)</h2>
+    ${table([["Jenis penyerahan"],["Faktur","r"],["DPP (Rp)","r"],["DPP nilai lain (Rp)","r"],["PPN (Rp)","r"]],
+      [...g].filter(([k, x]) => x.n || k !== "Kode transaksi lainnya").map(([k, x]) => [esc(k), money(x.n), money(x.dpp), money(x.other), money(x.ppn)]),
+      ["Total", money(done.length), money(sum(done, "dpp")), money(sum(done, "other")), money(sum(done, "ppn"))])}
+    <h2 style="margin-top:16px">II. Perhitungan PPN (indikatif)</h2>
+    ${table([["Uraian"],["Rp","r"]], [
+      ["Pajak keluaran yang harus dipungut sendiri", money(pk)],
+      [pm.length ? "Pajak masukan tercatat di Coretax (belum diperiksa syarat kreditnya)" : "Pajak masukan (belum ada file, lihat Laporan → Pajak Masukan)", money(pmTotal)],
+      [`<b>PPN ${net >= 0 ? "kurang bayar" : "lebih bayar"} (indikatif)</b>`, `<b>${money(Math.abs(net))}</b>`]])}
+    <h2 style="margin-top:16px">III. Yang perlu dicek sebelum lapor</h2>
+    ${table([["Status"],["Pemeriksaan"],["Keterangan"]], [
+      check(!todo.length, "Faktur sudah bernomor", todo.length ? `${todo.length} faktur belum bernomor (PPN Rp ${money(sum(todo, "ppn"))})` : "Semua faktur sudah bernomor"),
+      check(!all.some(f => f.issues.length), "Faktur lengkap", `${all.filter(f => f.issues.length).length} faktur masih perlu dilengkapi`),
+      check(!diff && S.ctx.length > 0, "Nilai PPN sama dengan Coretax", S.ctx.length ? `${diff} faktur nilai PPN-nya beda` : "File Faktur Keluaran dari Coretax belum diimpor"),
+      check(pm.length > 0 && !live.some(r => !r[9] || !r[1]), "Pajak masukan terbaca lengkap", pm.length ? `${live.filter(r => !r[9] || !r[1]).length} faktur masukan nomor/tanggalnya tidak terbaca` : "File Pajak Masukan belum diimpor")])}
+    <div class="note" style="margin-top:12px"><b>Bukan hasil SPT.</b> Angka ini hanya membantu memeriksa. Belum termasuk: pajak masukan lain (impor, pemanfaatan JKP/BKP tidak berwujud dari luar daerah pabean), pembayaran kembali pajak masukan, PPN disetor di muka, kompensasi lebih bayar masa lalu, dan nota retur. Pelaporan dan penghitungan akhir dilakukan di Coretax.</div>`;
 }
 
 // Rekonsiliasi: faktur di Zahir dibandingkan dengan daftar Faktur Keluaran hasil ekspor Coretax (kolom Referensi sebagai kunci)
@@ -833,6 +936,17 @@ async function backupRestore(file) {
   for (const [k] of ok) store.set(S.slug + "_" + k, d.data[k]);
   await openCompany(S.slug);
   toast("Cadangan dipulihkan.");
+}
+
+async function readPm(file) {
+  if (file.size > 2.8 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 2,8 MB). Ekspor per masa pajak.");
+  const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1] || ""); r.onerror = () => fail(new Error("File tidak bisa dibaca.")); r.readAsDataURL(file); });
+  const r = await api("/api/masukan", {name:file.name, data});
+  if (!r.cols) throw new Error("Kolom nomor faktur, DPP, atau PPN tidak dikenali. Judul kolom yang terbaca: " + (r.headers.filter(Boolean).slice(0, 12).join(", ") || "(kosong)") + ".");
+  S.pm = {slug:S.slug, rows:r.rows}; store.set(S.slug + "_pm", r.rows.length > 8000 ? [] : r.rows);
+  go("report");
+  const sk = r.skipped, why = [[sk.nomor_rusak, "nomor tidak utuh 17 digit (simpan sebagai teks, jangan diubah di Excel)"], [sk.tanggal_rusak, "tanggal tidak terbaca"], [sk.batal, "batal/diganti"], [sk.tanpa_nomor, "tanpa nomor"]].filter(([n]) => n).map(([n, t]) => `${n} ${t}`);
+  toast(`${r.rows.length} faktur pajak masukan terbaca.${why.length ? " Perhatikan: " + why.join("; ") + "." : ""}`, !r.rows.length || sk.nomor_rusak > 0 || sk.tanggal_rusak > 0);
 }
 
 async function readNsfp(file, cols) {
@@ -1047,6 +1161,10 @@ document.addEventListener("click", async e => {
     if (!await ask("Kirim nomor faktur pajak ke Zahir?", `${n} nomor akan ditulis ke faktur penjualan di Zahir. Hanya field nomor faktur pajak yang diisi.`, "Kirim")) return;
     return run(b, nsfpSend);
   }
+  if (b.id === "pmClear") {
+    if (!await ask("Hapus data Pajak Masukan?", "Data yang tersimpan di browser ini dihapus. Data di Coretax tidak berubah.", "Hapus", true)) return;
+    S.pm = {slug:S.slug, rows:[]}; store.set(S.slug + "_pm", []); return go("report");
+  }
   if (b.id === "nsfpClear") {
     if (!await ask("Hapus semua nomor faktur pajak?", "Nomor yang tersimpan di browser ini dihapus. Nomor di Coretax tidak berubah.", "Hapus", true)) return;
     S.nsfp = {}; S.ctx = []; store.set(S.slug + "_nsfp", S.nsfp); store.set(S.slug + "_coretax", []); return go("report");
@@ -1083,6 +1201,7 @@ document.addEventListener("change", e => {
   if (t.id === "pick") { const id = t.value; return leave().then(yes => { if (yes) { S.current = id; go("review"); } else t.value = S.current; }); }
   if (t.id === "buyersFile") { const file = t.files[0]; t.value = ""; return file && buyersPick(file); }
   if (t.id === "backupFile") { const file = t.files[0]; t.value = ""; return file && run(null, () => backupRestore(file)); }
+  if (t.id === "pmFile") { const file = t.files[0]; return file && run(null, () => readPm(file)); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya

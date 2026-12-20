@@ -15,6 +15,7 @@ from werkzeug.exceptions import HTTPException
 
 import core
 import demo
+import masukan
 import nsfp
 import buyers
 import rules
@@ -533,6 +534,18 @@ def export(fmt):
     buf = core.build_xlsx(fak, det, npwp) if fmt == "xlsx" else core.build_xml(fak, det, npwp)
     mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if fmt == "xlsx" else "application/xml"
     return send_file(buf, mimetype=mime, as_attachment=True, download_name=f"Faktur_Keluaran_{b['d1']}_{b['d2']}.{fmt}")
+
+
+@app.post("/api/masukan")
+def read_masukan():
+    """Baca daftar Faktur Pajak Masukan hasil ekspor Coretax untuk laporan Pajak Masukan. File tidak disimpan."""
+    if not request.headers.get("Authorization", "")[7:].strip(): raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
+    b = body()
+    try: data = base64.b64decode(str(b.get("data") or ""), validate=True)
+    except ValueError: raise ApiError("File tidak bisa dibaca.")
+    if not data: raise ApiError("File kosong.")
+    try: return jsonify(masukan.parse(str(b.get("name") or ""), data))
+    except ValueError as ex: raise ApiError(str(ex))
 
 
 @app.post("/api/nsfp")
