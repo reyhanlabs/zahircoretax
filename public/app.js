@@ -579,7 +579,7 @@ const VIEWS = {
         ${field("Tarif PPN (%)", input("vat_rate", s.vat_rate, 'type="number" min="0" max="100" step="0.01"'))}
         ${field("Cara hitung diskon dari Zahir", select("discount_mode", [["","Belum dipilih"],["persen","Angka diskon = persen"],["baris","Angka diskon = rupiah per baris"],["satuan","Angka diskon = rupiah per satuan"]], s.discount_mode))}
         ${field("Deskripsi baris di Zahir", select("line_note", [["","Gabungkan ke nama barang/jasa"],["abaikan","Jangan dipakai"]], s.line_note))}
-        ${field("Baris tanpa PPN di Zahir", select("nontax", [["","Tahan fakturnya"],["lewati","Jangan ikutkan barisnya"],["kena","Tetap dikenai PPN"]], s.nontax))}
+        ${field("Baris tanpa PPN di Zahir", select("nontax", [["","Belum dipilih (faktur ditahan)"],["lewati","Jangan ikutkan barisnya"],["kena","Tetap dikenai PPN"]], s.nontax))}
         ${field("Harga jual di Zahir", select("incl", [["0","Belum termasuk PPN"],["1","Sudah termasuk PPN"]], s.price_incl_tax ? "1" : "0"))}
         ${field("Kode dengan DPP nilai lain", input("dpp_lain", s.dpp_lain_codes.join(", ")))}
         ${field("Maksimal faktur per file XML", select("xml_max", [["0","Semua dalam satu file"],["100","100"],["250","250"],["500","500"],["1000","1.000"]], String(s.xml_max ?? 1000)))}
