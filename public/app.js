@@ -667,7 +667,7 @@ function nsfpReport(all) {
         ${field("Kolom Referensi", select("refCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
         ${field("Kolom Nomor Faktur Pajak", select("numCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
         <button class="btn b" id="nsfpApply">Baca file</button></div>` : ""}</div>
-    ${S.data ? `<div class="between"><span class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor. ${matched < all.length ? `<span class="badge bad">${all.length - matched} belum ada nomor</span>` : `<span class="badge ok">Semua sudah ada nomor</span>`}</span>${matched && !S.push ? `<button class="btn b s noprint" id="nsfpPush">Kirim nomor ke Zahir (${matched})</button>` : ""}</div>` : ""}
+    ${S.data ? `<div class="between" style="margin-top:14px"><span class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor. ${matched < all.length ? `<span class="badge bad">${all.length - matched} belum ada nomor</span>` : `<span class="badge ok">Semua sudah ada nomor</span>`}</span>${matched && !S.push ? `<button class="btn b s noprint" id="nsfpPush">Kirim nomor ke Zahir (${matched})</button>` : ""}</div>` : ""}
     ${pushPanel()}
     ${S.data ? table([["No. faktur"],["Pelanggan"],["PPN (Rp)","r"],["Nomor faktur pajak"],["Status Coretax"]], rows)
       : table([["No. faktur"],["Nomor faktur pajak"],["Status Coretax"]], rows)}`;
