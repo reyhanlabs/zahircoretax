@@ -69,6 +69,8 @@ const trxList = () => S.cfg.kode_trx.map(([c, n]) => [c, `${c} - ${n}`]);
 const refList = (map, trx) => [["", "Pilih (khusus 07/08)"], ...(map[trx] || []).map(([c, n]) => [c, `${c} - ${n}`])];
 const lineKey = d => d.key;
 const linesOf = f => S.data.detail.filter(d => d.Baris === f.BARIS);
+// kurs faktur (1 = Rupiah); satu faktur = satu transaksi Zahir, jadi kursnya sama di semua barisnya
+const kursOf = f => linesOf(f).map(d => +d.Kurs || 1).find(k => k !== 1) || 1;
 // nomor seri faktur pajak disimpan per nomor faktur Zahir; yang sudah bernomor pasti sudah masuk Coretax
 const nsfpOf = f => S.nsfp[String(f.Referensi || "").trim().toLowerCase()];
 const exported = f => S.done.has(f.id) || !!nsfpOf(f);
@@ -465,11 +467,11 @@ const VIEWS = {
           <button class="btn s" data-view="export" ${ready ? "" : "disabled"}>Generate XML (${ready}) ›</button></div>` : ""}</div>
       ${!S.data ? `<p class="muted listbody">Pilih periode lalu klik <b>Tampilkan</b>.</p>` : !rows.length ? `<p class="muted listbody">Tidak ada faktur untuk periode dan status export ini.</p>`
         : !shown.length ? `<p class="muted listbody">Tidak ada faktur yang cocok dengan "${esc(S.q.trim())}".</p>`
-        : `<div class="scroller listbody">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua yang tampil" ${shown.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Tanggal"],["Pelanggan"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
+        : `<div class="scroller listbody">` + table([[`<input type="checkbox" id="all" aria-label="Pilih semua" title="Pilih semua yang tampil" ${shown.every(f => S.sel.has(f.id)) ? "checked" : ""}>`],["Faktur"],["Tanggal"],["Pelanggan"],["Kurs","r"],["DPP (Rp)","r"],["PPN (Rp)","r"],["Status"],["","r"]],
         shown.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
           `<button class="link nowrap" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button>`,
           `<span class="nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</span>`,
-          esc(f["Nama Pembeli"]), money(f.dpp), money(f.ppn), status(f, true), fixButton(f)])) + `</div>`}
+          esc(f["Nama Pembeli"]), kursOf(f) !== 1 ? `<span class="badge">${money(kursOf(f))}</span>` : "-", money(f.dpp), money(f.ppn), status(f, true), fixButton(f)])) + `</div>`}
       <div class="listfoot">${S.data && rows.length ? `<span class="${n > ready ? "alert" : "muted"}">Terpilih ${n}: ${ready} siap, ${n - ready} perlu dilengkapi.${n > ready ? " Klik tombol Lengkapi pada faktur yang ditandai." : ""}</span>` : ""}
         ${S.q.trim() && shown.length && (hidden || n !== shown.length) ? `<span>${hidden ? `${hidden} di antaranya di luar hasil pencarian.` : ""} <button type="button" class="link" id="only">Pilih hanya ${shown.length} hasil ini</button></span>` : ""}
         ${S.data && S.data.notes.length ? `<span class="warn">${S.data.notes.map(esc).join(" ")}</span>` : ""}</div></div></div>`;
@@ -486,6 +488,7 @@ const VIEWS = {
         <button type="button" class="btn o s" data-go="${esc(list[at - 1]?.id || "")}" ${at ? "" : "disabled"}>‹ Sebelumnya</button>
         <button type="button" class="btn o s" data-go="${esc(list[at + 1]?.id || "")}" ${at < list.length - 1 ? "" : "disabled"}>Berikutnya ›</button>${f.issues.length ? "" : `<span class="badge ok">Sudah lengkap</span>`}</div>
       ${nsfpOf(f) ? `<div class="note good">Nomor faktur pajak: <b>${esc(nsfpOf(f).nsfp)}</b>. Faktur ini sudah ada di Coretax, jangan diimpor lagi.</div>` : ""}
+      ${kursOf(f) !== 1 ? `<div class="note">Faktur valas: kurs <b>${money(kursOf(f))}</b> (kurs yang diinput di Zahir). Pastikan sama dengan kurs pajak KMK pada tanggal faktur.</div>` : ""}
       ${f.issues.length ? `<div class="note issues"><b>Perlu dilengkapi:</b> ${f.issues.map(esc).join(" · ")}</div>` : ""}
       <form id="invoice" class="stack">
       ${tabs("review", [["umum", "Transaksi &amp; Pembeli", `<div class="card stack"><div class="between"><h2>Transaksi</h2><button type="button" class="btn o s" data-view="help" data-guide="pk">Arti kolom dan kode ›</button></div>
