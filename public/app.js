@@ -620,17 +620,18 @@ const VIEWS = {
 };
 
 // kirim nomor faktur pajak ke Zahir: periksa dulu (preview), baru kirim setelah dikonfirmasi
+const PUSH_TONE = {siap:"ok", terkirim:"ok", simulasi:"info", format:"bad", ganda:"bad", gagal:"bad"};
 const PUSH_STATUS = {siap:"Siap kirim", format:"Nomor bukan 17 digit", ganda:"Nomor dipakai lebih dari satu faktur", terkirim:"Terkirim", gagal:"Gagal", simulasi:"Simulasi (demo)"};
 const pushItems = () => (S.data ? S.data.faktur : []).filter(nsfpOf).map(f => ({id:f.id, ref:f.Referensi, nsfp:nsfpOf(f).nsfp}));
 function pushPanel() {
   const p = S.push; if (!p) return "";
   const done = p.stage === "done", ok = p.rows.filter(r => r.status === "siap").length;
   const count = k => p.rows.filter(r => r.status === k).length;
-  const sum = done ? `${count("terkirim") + count("simulasi")} terkirim, ${count("gagal")} gagal, ${p.rows.length - count("terkirim") - count("simulasi") - count("gagal")} dilewati.` : `${ok} dari ${p.rows.length} siap dikirim.`;
+  const sum = done ? `${count("terkirim") + count("simulasi")} terkirim, ${count("gagal")} gagal, ${p.rows.length - count("terkirim") - count("simulasi") - count("gagal")} dilewati. ${count("gagal") ? `<span class="badge bad">${count("gagal")} gagal, cek pesannya</span>` : ""}` : `${ok} dari ${p.rows.length} siap dikirim. ${ok < p.rows.length ? `<span class="badge bad">${p.rows.length - ok} perlu diperiksa</span>` : ""}`;
   return `<div class="card stack noprint"><h2>${done ? "Hasil pengiriman ke Zahir" : "Periksa sebelum kirim ke Zahir"}</h2>
     ${!done && !p.enabled ? `<div class="note">Pengiriman ke Zahir belum diaktifkan di server ini (menunggu konfirmasi field dari tim Zahir). Yang tampil di bawah baru hasil pemeriksaan.</div>` : ""}
     <div class="muted">${sum}</div>
-    ${table([["No. faktur"],["Nomor faktur pajak"],["Status"]], p.rows.map(r => [esc(r.ref), esc(r.nsfp), esc(PUSH_STATUS[r.status] || r.status) + (r.pesan ? `<div class="muted">${esc(r.pesan)}</div>` : "")]))}
+    ${table([["No. faktur"],["Nomor faktur pajak"],["Status"]], p.rows.map(r => [esc(r.ref), esc(r.nsfp), `<span class="badge ${PUSH_TONE[r.status] || ""}">${esc(PUSH_STATUS[r.status] || r.status)}</span>` + (r.pesan ? `<div class="muted">${esc(r.pesan)}</div>` : "")]))}
     <div class="actions">${done ? `<button class="btn o" id="nsfpPushCsv">Unduh hasil (CSV)</button>` : `<button class="btn b" id="nsfpPushGo" ${p.enabled && ok ? "" : "disabled"}>Konfirmasi kirim (${ok})</button>`}<span class="grow"></span><button class="btn o" id="nsfpPushCancel">${done ? "Tutup" : "Batal"}</button></div></div>`;
 }
 async function nsfpPreview() {
@@ -656,7 +657,7 @@ function nsfpPushCsv() {
 
 function nsfpReport(all) {
   const p = S.pick, saved = Object.entries(S.nsfp);
-  const rows = S.data ? all.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.ppn), esc(nsfpOf(f)?.nsfp || "Belum ada"), esc(nsfpOf(f)?.status || "-")])
+  const rows = S.data ? all.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.ppn), nsfpOf(f) ? esc(nsfpOf(f).nsfp) : `<span class="badge bad">Belum ada</span>`, esc(nsfpOf(f)?.status || "-")])
     : saved.map(([ref, v]) => [esc(ref.toUpperCase()), esc(v.nsfp), esc(v.status || "-")]);
   const matched = all.filter(nsfpOf).length;
   return `<div class="stack noprint"><div>Di Coretax, ekspor daftar <b>Faktur Pajak Keluaran</b> ke Excel atau CSV, lalu pilih filenya di sini. Faktur dicocokkan lewat kolom <b>Referensi</b>.</div>
@@ -666,7 +667,7 @@ function nsfpReport(all) {
         ${field("Kolom Referensi", select("refCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
         ${field("Kolom Nomor Faktur Pajak", select("numCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
         <button class="btn b" id="nsfpApply">Baca file</button></div>` : ""}</div>
-    ${S.data ? `<div class="between"><span class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor.</span>${matched && !S.push ? `<button class="btn b s noprint" id="nsfpPush">Kirim nomor ke Zahir (${matched})</button>` : ""}</div>` : ""}
+    ${S.data ? `<div class="between"><span class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor. ${matched < all.length ? `<span class="badge bad">${all.length - matched} belum ada nomor</span>` : `<span class="badge ok">Semua sudah ada nomor</span>`}</span>${matched && !S.push ? `<button class="btn b s noprint" id="nsfpPush">Kirim nomor ke Zahir (${matched})</button>` : ""}</div>` : ""}
     ${pushPanel()}
     ${S.data ? table([["No. faktur"],["Pelanggan"],["PPN (Rp)","r"],["Nomor faktur pajak"],["Status Coretax"]], rows)
       : table([["No. faktur"],["Nomor faktur pajak"],["Status Coretax"]], rows)}`;
