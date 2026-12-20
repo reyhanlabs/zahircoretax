@@ -536,6 +536,21 @@ def export(fmt):
     return send_file(buf, mimetype=mime, as_attachment=True, download_name=f"Faktur_Keluaran_{b['d1']}_{b['d2']}.{fmt}")
 
 
+@app.post("/api/pembelian")
+def pembelian():
+    """Faktur pembelian dari Zahir (REST API) untuk pencocokan dengan Pajak Masukan Coretax. Hanya membaca."""
+    b = body()
+    d1, d2 = str(b.get("d1") or ""), str(b.get("d2") or "")
+    for d in (d1, d2):
+        try: dt.date.fromisoformat(d)
+        except ValueError: raise ApiError("Tanggal tidak valid.")
+    if d1 > d2: raise ApiError("Tanggal awal melewati tanggal akhir.")
+    if is_demo(b): return jsonify(demo.purchases(d1, d2))
+    try: return jsonify(core.fetch_purchases(conn(b), d1, d2))
+    except RuntimeError as ex: raise ApiError(f"Faktur pembelian gagal dibaca: {ex}", 502)
+    except requests.RequestException as ex: raise ApiError(f"Server Zahir tidak bisa dihubungi: {type(ex).__name__}", 502)
+
+
 @app.post("/api/masukan")
 def read_masukan():
     """Baca daftar Faktur Pajak Masukan hasil ekspor Coretax untuk laporan Pajak Masukan. File tidak disimpan."""

@@ -289,6 +289,56 @@ def parse_ref_xlsx(path):
     return out
 
 
+# ---------------------------------------------------------------- faktur pembelian (REST API Zahir)
+PURCHASE_PATH = "/api/v2/purchases_invoices"
+PURCHASE_PER_PAGE = 100
+PURCHASE_MAX_PAGES = 60                       # batas pengaman: 6.000 faktur per tarikan
+
+
+def _amount(v):
+    try: return float(v)
+    except (TypeError, ValueError): return 0.0
+
+
+def purchase_row(x):
+    """Satu faktur pembelian dari respons API -> baris ringkas. DPP = subtotal_before_tax, PPN = total_tax
+    (kolom tanpa akhiran _origin = nilai dalam mata uang dasar). Nomor faktur pajak dan NPWP pemasok tidak ada di daftar ini."""
+    sup = x.get("supplier") if isinstance(x.get("supplier"), dict) else {}
+    cur = x.get("currency") if isinstance(x.get("currency"), dict) else {}
+    return {"id": str(x.get("id") or ""), "nomor": str(x.get("number") or ""), "tanggal": str(x.get("date") or "")[:10],
+            "kode": str(sup.get("code") or ""), "nama": str(sup.get("name") or ""), "status": str(x.get("status") or ""),
+            "mata_uang": str(cur.get("code") or ""), "kurs": _amount(x.get("exchange_rate")) or 1.0,
+            "dpp": _amount(x.get("subtotal_before_tax")), "ppn": _amount(x.get("total_tax")), "total": _amount(x.get("total_amount"))}
+
+
+def fetch_purchases(f, d1, d2):
+    """Faktur pembelian berstatus approved dalam periode d1..d2 (yyyy-mm-dd). Penyaringan periode dilakukan di sini,
+    karena nama parameter filter tanggal di API belum dipastikan; halaman dibaca sampai habis (maksimal PURCHASE_MAX_PAGES)."""
+    root = f"{f['protocol'].lower()}://{f['server']}"
+    h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"], "Accept": "application/json"}
+    rows, skip, page, last = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1
+    while page <= min(last, PURCHASE_MAX_PAGES):
+        r = requests.get(root + PURCHASE_PATH, headers=h, timeout=30, allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
+        if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+        try: data = r.json()
+        except ValueError: raise RuntimeError("Respons faktur pembelian bukan JSON.")
+        if not isinstance(data, dict): raise RuntimeError("Bentuk respons faktur pembelian tidak dikenali.")
+        ctx = data.get("page_context") if isinstance(data.get("page_context"), dict) else {}
+        try: last = max(1, int(ctx.get("total_pages") or 1))
+        except (TypeError, ValueError): last = 1
+        items = [x for x in (data.get("results") or []) if isinstance(x, dict)]
+        for x in items:
+            row = purchase_row(x)
+            if row["status"].lower() != "approved": skip["belum_approved"] += 1
+            elif not (d1 <= row["tanggal"] <= d2): skip["di_luar_periode"] += 1
+            else: rows.append(row)
+        if not items: break
+        page += 1
+    notes = [f"Hanya {PURCHASE_MAX_PAGES * PURCHASE_PER_PAGE} faktur pembelian pertama yang dibaca; sisanya tidak ikut. Persempit data di Zahir atau hubungi pengembang."] if last > PURCHASE_MAX_PAGES else []
+    rows.sort(key=lambda r: (r["tanggal"], r["nomor"]))
+    return {"rows": rows, "skipped": skip, "notes": notes, "pages": min(last, PURCHASE_MAX_PAGES)}
+
+
 ALL_CUST = "(Semua customer)"
 Q_CUSTOMERS = """SELECT DISTINCT c.contact_id AS id, c.perusahaan AS nama
 FROM public.g_jurnal j JOIN cardfile c ON c.contact_id = j.contact_id

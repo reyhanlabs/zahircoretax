@@ -51,3 +51,20 @@ def fetch(f):
                         "Nama Barang Jasa": item, "Nama Satuan Ukur": "UM.0033", "Harga Satuan": price, "Jumlah Barang Jasa": qty,
                         "Total Diskon": disc, "Tarif PPnBM": 0, "PPnBM": 0, "_teks": ""})
     return fak, det
+
+
+# faktur pembelian contoh (untuk laporan Pembelian Zahir vs Pajak Masukan Coretax): (hari, pemasok, DPP, PPN)
+_PURCHASES = [(3, "PT Sumber Kertas Utama", 15000000, 1650000), (5, "CV Mitra Alat Tulis", 8000000, 880000), (9, "PT Logistik Cepat", 6000000, 660000),
+              (12, "UD Percetakan Jaya", 2500000, 275000), (18, "Toko Komputer Nusa", 7000000, 770000), (27, "CV Listrik Mandiri", 4000000, 440000),
+              (30, "PT Jasa Konsultan Pajak", 11000000, 1320000),          # PPN sama dengan Coretax, DPP beda
+              (20, "PT Konsultan Kantor Prima", 3000000, 330000),          # tidak ada di Coretax
+              (15, "General Vendor", 2500000, 0)]                          # tanpa PPN
+
+
+def purchases(d1, d2):
+    month = d1[:7]
+    rows = [{"id": f"demo-pj-{i}", "nomor": f"PJ{i:06d}", "tanggal": f"{month}-{day:02d}", "kode": "VNDR", "nama": nama, "status": "approved",
+             "mata_uang": "IDR", "kurs": 1.0, "dpp": float(dpp), "ppn": float(ppn), "total": float(dpp + ppn)}
+            for i, (day, nama, dpp, ppn) in enumerate(_PURCHASES, 1)]
+    rows = [r for r in rows if d1 <= r["tanggal"] <= d2]
+    return {"rows": rows, "skipped": {"belum_approved": 1, "di_luar_periode": 0}, "notes": [], "pages": 1}
