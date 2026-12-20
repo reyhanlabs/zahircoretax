@@ -536,6 +536,35 @@ def read_nsfp():
     except ValueError as ex: raise ApiError(str(ex))
 
 
+@app.post("/api/nsfp/preview")
+def nsfp_preview():
+    """Periksa nomor faktur pajak yang akan dikirim ke Zahir. Tidak menulis apa pun."""
+    if not request.headers.get("Authorization", "")[7:].strip(): raise ApiError("Sesi berakhir. Silakan login ulang.", 401)
+    try: rows = core.check_nsfp(body().get("items"))
+    except ValueError as ex: raise ApiError(str(ex))
+    return jsonify(enabled=core.nsfp_enabled(), rows=rows)
+
+
+@app.post("/api/nsfp/push")
+def nsfp_push():
+    """Kirim nomor faktur pajak ke Zahir, satu per satu. Satu yang gagal tidak menghentikan yang lain."""
+    b = body()
+    if not core.nsfp_enabled(): raise ApiError("Pengiriman nomor ke Zahir belum diaktifkan di server ini.", 409)
+    try: rows = core.check_nsfp(b.get("items"))
+    except ValueError as ex: raise ApiError(str(ex))
+    if len(rows) > core.NSFP_MAX: raise ApiError(f"Maksimal {core.NSFP_MAX} faktur per kirim.")
+    demo_on = is_demo(b)
+    f = {} if demo_on else conn(b)
+    out = []
+    for r in rows:
+        if r["status"] != "siap": out.append(r); continue
+        if demo_on: out.append({**r, "status": "simulasi"}); continue
+        try: core.push_nsfp(f, r["id"], r["nsfp"]); out.append({**r, "status": "terkirim"})
+        except Exception as ex: out.append({**r, "status": "gagal", "pesan": str(ex)[:200]})
+        time.sleep(0.2)
+    return jsonify(rows=out)
+
+
 @app.post("/api/buyers/xlsx")
 def buyers_xlsx():
     """Susun daftar pelanggan menjadi file Excel. Isinya berasal dari browser; tidak membaca Zahir."""

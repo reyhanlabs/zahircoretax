@@ -2,6 +2,9 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.4.0", date: "2026-12-20", items: [
+    "Laporan → NSFP: tombol Kirim nomor ke Zahir. Nomor diperiksa dulu (17 digit, tidak ganda), ditampilkan sebagai preview, lalu dikirim per faktur setelah dikonfirmasi; hasilnya bisa diunduh (CSV).",
+    "Pengiriman ke Zahir masih nonaktif sampai server diatur (ZAHIR_NSFP_FIELD)."]},
   {v: "1.3.5", date: "2026-12-20", items: [
     "Faktur valas: kolom Kurs di Pilih Transaksi dan catatan kurs di Cek & Lengkapi, supaya kurs bisa dicocokkan dengan kurs pajak KMK sebelum export."]},
   {v: "1.3.4", date: "2026-12-16", items: [

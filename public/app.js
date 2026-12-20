@@ -14,7 +14,7 @@ const DEMO_SETTINGS = {npwp:"0987654321098000", tku:"0987654321098000000000", ke
 const DEFAULTS = {npwp:"", tku:"", kode_trx:"04", kode_a:"000000", kode_b:"000000", vat_rate:12, dpp_lain_codes:["04"], discount_mode:"persen", nontax:"", price_incl_tax:false, line_note:"", ket:"", cap:"", unit_map:{}, xml_max:1000};
 
 const S = {tab:{}, page:{}, per:100, guide:"pakai", q:"", cfg:null, token:"", server:"", user:{}, companies:[], slug:"", company:"", view:"data",
-  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, ctx:[], sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
+  settings:{...DEFAULTS}, invoiceEdits:{}, custEdits:{}, itemEdits:{}, history:[], done:new Set(), nsfp:{}, push:null, ctx:[], sim:null, pick:null, data:null, sel:new Set(), current:"", report:"rekap",
   d1:"", d2:"", f1:"", f2:"", show:"pending", xml:null, dirty:false, back:""};
 
 /* ---------- umum ---------- */
@@ -132,7 +132,7 @@ async function openCompany(slug) {
   const c = S.companies.find(x => x.slug === slug);
   Object.assign(S, {slug, company: c ? c.name : slug, data:null, current:"", sim:null, xml:null, tab:{}, page:{}, sel:new Set(), back:"", f1:"", f2:"",
     settings:{...DEFAULTS, ...(slug === "contoh.demo" ? DEMO_SETTINGS : {}), ...store.get(slug + "_settings", {})}, invoiceEdits:store.get(slug + "_invoices", {}),
-    nsfp:store.get(slug + "_nsfp", {}), ctx:store.get(slug + "_coretax", []), pick:null, q:"", custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
+    nsfp:store.get(slug + "_nsfp", {}), push:null, ctx:store.get(slug + "_coretax", []), pick:null, q:"", custEdits:store.get(slug + "_customers", {}), itemEdits:store.get(slug + "_items", {}), history:store.get(slug + "_history", [])});
   S.settings.discount_mode ||= "persen";
   // daftar "sudah diexport" disimpan terpisah: riwayat dibatasi 50 unduhan, tandanya tidak boleh ikut hilang
   S.done = new Set([...store.get(slug + "_exported", []), ...S.history.flatMap(h => h.rows.map(r => r.id))]);
@@ -601,6 +601,41 @@ const VIEWS = {
   }]
 };
 
+// kirim nomor faktur pajak ke Zahir: periksa dulu (preview), baru kirim setelah dikonfirmasi
+const PUSH_STATUS = {siap:"Siap kirim", format:"Nomor bukan 17 digit", ganda:"Nomor dipakai lebih dari satu faktur", terkirim:"Terkirim", gagal:"Gagal", simulasi:"Simulasi (demo)"};
+const pushItems = () => (S.data ? S.data.faktur : []).filter(nsfpOf).map(f => ({id:f.id, ref:f.Referensi, nsfp:nsfpOf(f).nsfp}));
+function pushPanel() {
+  const p = S.push; if (!p) return "";
+  const done = p.stage === "done", ok = p.rows.filter(r => r.status === "siap").length;
+  const count = k => p.rows.filter(r => r.status === k).length;
+  const sum = done ? `${count("terkirim") + count("simulasi")} terkirim, ${count("gagal")} gagal, ${p.rows.length - count("terkirim") - count("simulasi") - count("gagal")} dilewati.` : `${ok} dari ${p.rows.length} siap dikirim.`;
+  return `<div class="card stack noprint"><h2>${done ? "Hasil pengiriman ke Zahir" : "Periksa sebelum kirim ke Zahir"}</h2>
+    ${!done && !p.enabled ? `<div class="note">Pengiriman ke Zahir belum diaktifkan di server ini (menunggu konfirmasi field dari tim Zahir). Yang tampil di bawah baru hasil pemeriksaan.</div>` : ""}
+    <div class="muted">${sum}</div>
+    ${table([["No. faktur"],["Nomor faktur pajak"],["Status"]], p.rows.map(r => [esc(r.ref), esc(r.nsfp), esc(PUSH_STATUS[r.status] || r.status) + (r.pesan ? `<div class="muted">${esc(r.pesan)}</div>` : "")]))}
+    <div class="actions">${done ? `<button class="btn o" id="nsfpPushCsv">Unduh hasil (CSV)</button>` : `<button class="btn b" id="nsfpPushGo" ${p.enabled && ok ? "" : "disabled"}>Konfirmasi kirim (${ok})</button>`}<span class="grow"></span><button class="btn o" id="nsfpPushCancel">${done ? "Tutup" : "Batal"}</button></div></div>`;
+}
+async function nsfpPreview() {
+  const items = pushItems();
+  if (!items.length) throw new Error("Belum ada nomor faktur pajak untuk faktur di periode ini.");
+  const r = await api("/api/nsfp/preview", payload({items}));
+  S.push = {stage:"preview", enabled:r.enabled, rows:r.rows}; go("report");
+}
+async function nsfpSend() {
+  const todo = S.push.rows.filter(r => r.status === "siap"), out = S.push.rows.filter(r => r.status !== "siap");
+  for (let i = 0; i < todo.length; i += 50) {
+    const part = todo.slice(i, i + 50);
+    try { out.push(...(await api("/api/nsfp/push", payload({items:part}))).rows); }
+    catch (ex) { out.push(...part.map(r => ({...r, status:"gagal", pesan:ex.message + " (status di Zahir tidak diketahui, periksa dulu)"}))); }
+  }
+  S.push = {stage:"done", enabled:true, rows:out}; go("report");
+}
+function nsfpPushCsv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["Referensi","Nomor faktur pajak","Status","Pesan"], ...S.push.rows.map(r => [r.ref, "'" + r.nsfp, PUSH_STATUS[r.status] || r.status, r.pesan || ""])];
+  save(new Blob(["\ufeff" + rows.map(r => r.map(q).join(";")).join("\r\n")], {type:"text/csv"}), `hasil_kirim_nomor_faktur_${S.d1}_${S.d2}.csv`);
+}
+
 function nsfpReport(all) {
   const p = S.pick, saved = Object.entries(S.nsfp);
   const rows = S.data ? all.map(f => [esc(f.Referensi), esc(f["Nama Pembeli"]), money(f.ppn), esc(nsfpOf(f)?.nsfp || "Belum ada"), esc(nsfpOf(f)?.status || "-")])
@@ -613,7 +648,8 @@ function nsfpReport(all) {
         ${field("Kolom Referensi", select("refCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
         ${field("Kolom Nomor Faktur Pajak", select("numCol", [["", "Pilih"], ...p.headers.map((h, i) => [String(i), h || `Kolom ${i + 1}`])], ""))}
         <button class="btn b" id="nsfpApply">Baca file</button></div>` : ""}</div>
-    ${S.data ? `<p class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor.</p>` : ""}
+    ${S.data ? `<div class="row"><p class="muted">${matched} dari ${all.length} faktur di periode ini sudah punya nomor.</p>${matched && !S.push ? `<button class="btn b s noprint" id="nsfpPush">Kirim nomor ke Zahir (${matched})</button>` : ""}</div>` : ""}
+    ${pushPanel()}
     ${S.data ? table([["No. faktur"],["Pelanggan"],["PPN (Rp)","r"],["Nomor faktur pajak"],["Status Coretax"]], rows)
       : table([["No. faktur"],["Nomor faktur pajak"],["Status Coretax"]], rows)}`;
 }
@@ -977,6 +1013,14 @@ document.addEventListener("click", async e => {
   if (b.id === "nsfpApply") {
     if (!$("refCol").value || !$("numCol").value) return toast("Pilih kedua kolom dulu.", true);
     return run(b, () => readNsfp(S.pick.file, {ref_col:+$("refCol").value, num_col:+$("numCol").value}));
+  }
+  if (b.id === "nsfpPush") return run(b, nsfpPreview);
+  if (b.id === "nsfpPushCancel") { S.push = null; return go("report"); }
+  if (b.id === "nsfpPushCsv") return nsfpPushCsv();
+  if (b.id === "nsfpPushGo") {
+    const n = S.push.rows.filter(r => r.status === "siap").length;
+    if (!await ask("Kirim nomor faktur pajak ke Zahir?", `${n} nomor akan ditulis ke faktur penjualan di Zahir. Hanya field nomor faktur pajak yang diisi.`, "Kirim")) return;
+    return run(b, nsfpSend);
   }
   if (b.id === "nsfpClear") {
     if (!await ask("Hapus semua nomor faktur pajak?", "Nomor yang tersimpan di browser ini dihapus. Nomor di Coretax tidak berubah.", "Hapus", true)) return;

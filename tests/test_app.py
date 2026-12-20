@@ -631,3 +631,46 @@ def test_pembeli_excel_bolak_balik(client):
     assert "idtype" not in by["c1"] and by["c1"]["name"] == "PT Satu"
     assert any("Jenis ID" in w for w in out["warnings"])
     assert client.post("/api/buyers/read", json={"data": base64.b64encode(b"bukan excel").decode()}, headers=DEMO).status_code == 400
+
+
+# ---- kirim nomor faktur pajak ke Zahir (kerangka) ----
+def test_periksa_nomor_faktur_pajak():
+    rows = core.check_nsfp([{"id": "1", "ref": "A", "nsfp": "04002600000000001"}, {"id": "2", "ref": "B", "nsfp": "123"},
+                            {"id": "3", "ref": "C", "nsfp": "04002600000000009"}, {"id": "4", "ref": "D", "nsfp": "04002600000000009"}])
+    assert [r["status"] for r in rows] == ["siap", "format", "ganda", "ganda"]
+    with pytest.raises(ValueError): core.check_nsfp([])
+
+
+def test_preview_nomor_tidak_menulis(client, monkeypatch):
+    monkeypatch.setattr(core, "push_nsfp", lambda *a: pytest.fail("preview tidak boleh menulis"))
+    r = client.post("/api/nsfp/preview", json={"items": [{"id": "1", "ref": "A", "nsfp": "04002600000000001"}]}, headers=DEMO)
+    assert r.status_code == 200 and r.get_json()["rows"][0]["status"] == "siap"
+
+
+def test_kirim_nomor_ditolak_bila_belum_diaktifkan(client, monkeypatch):
+    monkeypatch.setattr(core, "NSFP_FIELD", "")
+    r = client.post("/api/nsfp/push", json=body(items=[{"id": "1", "ref": "A", "nsfp": "04002600000000001"}]), headers=DEMO)
+    assert r.status_code == 409
+
+
+def test_kirim_nomor_demo_dan_gagal_sebagian(client, monkeypatch):
+    monkeypatch.setattr(core, "NSFP_FIELD", "nomor_faktur_pajak")
+    items = [{"id": "1", "ref": "A", "nsfp": "04002600000000001"}, {"id": "2", "ref": "B", "nsfp": "12"}]
+    r = client.post("/api/nsfp/push", json=body(slug="contoh.demo", items=items), headers=DEMO)
+    assert r.status_code == 200 and [x["status"] for x in r.get_json()["rows"]] == ["simulasi", "format"]
+
+
+def test_kirim_nomor_satu_gagal_tidak_menghentikan_yang_lain(client, monkeypatch):
+    monkeypatch.setattr(core, "NSFP_FIELD", "nomor_faktur_pajak")
+    monkeypatch.setattr(web.time, "sleep", lambda s: None)
+    sent = []
+    def fake(f, trx_id, nomor):
+        if trx_id == "1": raise RuntimeError("HTTP 422: periode terkunci")
+        sent.append((trx_id, nomor))
+    monkeypatch.setattr(core, "push_nsfp", fake)
+    monkeypatch.setattr(web, "is_demo", lambda b: False)
+    monkeypatch.setattr(web, "conn", lambda b: {"token": "t", "slug": "x.y", "url": "https://x/api/v2/zsql"})
+    items = [{"id": "1", "ref": "A", "nsfp": "04002600000000001"}, {"id": "2", "ref": "B", "nsfp": "04002600000000002"}]
+    rows = client.post("/api/nsfp/push", json={"items": items}, headers=DEMO).get_json()["rows"]
+    assert [x["status"] for x in rows] == ["gagal", "terkirim"] and "422" in rows[0]["pesan"] and sent == [("2", "04002600000000002")]
+

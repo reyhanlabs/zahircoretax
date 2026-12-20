@@ -784,3 +784,42 @@ def diagnose(f):
         try: run(q, f); out.append((name, True, "OK"))
         except Exception as ex: out.append((name, False, _short(ex)))
     return out
+
+
+# ---------------------------------------------------------------- tulis nomor faktur pajak ke Zahir
+# KERANGKA: dimatikan selama ZAHIR_NSFP_FIELD kosong. Isi tiga env ini setelah tim Zahir mengonfirmasi
+# nama field, method, dan URL-nya. Yang ditulis hanya satu field itu, tidak ada data lain.
+NSFP_FIELD = (os.environ.get("ZAHIR_NSFP_FIELD") or "").strip()                    # nama field JSON, mis. "nomor_faktur_pajak"
+NSFP_METHOD = (os.environ.get("ZAHIR_NSFP_METHOD") or "PATCH").strip().upper()     # PATCH atau PUT
+NSFP_PATH = (os.environ.get("ZAHIR_NSFP_PATH") or "/api/v2/sales_invoices/{id}").strip()
+NSFP_MAX = 50                                                                      # faktur per permintaan (batas waktu function)
+
+
+def nsfp_enabled():
+    return bool(NSFP_FIELD) and NSFP_METHOD in ("PATCH", "PUT") and "{id}" in NSFP_PATH
+
+
+def check_nsfp(items):
+    """Periksa daftar {id, ref, nsfp} tanpa menulis apa pun. Status: siap | format | ganda."""
+    if not isinstance(items, list) or not items: raise ValueError("Tidak ada nomor faktur pajak untuk dikirim.")
+    if len(items) > 5000: raise ValueError("Terlalu banyak faktur dalam satu permintaan.")
+    rows, used = [], defaultdict(set)
+    for x in items:
+        x = x if isinstance(x, dict) else {}
+        row = {"id": str(x.get("id") or "").strip(), "ref": str(x.get("ref") or "").strip(), "nsfp": str(x.get("nsfp") or "").strip()}
+        used[row["nsfp"]].add(row["id"]); rows.append(row)
+    for r in rows:
+        if not r["id"] or not re.fullmatch(r"\d{17}", r["nsfp"]): r["status"] = "format"
+        elif len(used[r["nsfp"]]) > 1: r["status"] = "ganda"
+        else: r["status"] = "siap"
+    return rows
+
+
+def push_nsfp(f, trx_id, nomor):
+    """Isi nomor faktur pajak satu faktur penjualan. Gagal = RuntimeError berisi alasannya."""
+    if not nsfp_enabled(): raise RuntimeError("Pengiriman ke Zahir belum diaktifkan.")
+    base = f["url"].rsplit("/api/v2/zsql", 1)[0]
+    r = requests.request(NSFP_METHOD, base + NSFP_PATH.format(id=requests.utils.quote(str(trx_id), safe="")), timeout=20, allow_redirects=False,
+                         headers={"Authorization": f"Bearer {f['token']}", "Slug": f["slug"], "Accept": "application/json", "Content-Type": "application/json"},
+                         json={NSFP_FIELD: nomor})
+    if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:160]}")
