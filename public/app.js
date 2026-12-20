@@ -471,7 +471,7 @@ const VIEWS = {
         shown.map(f => [`<input type="checkbox" data-sel="${esc(f.id)}" aria-label="Pilih ${esc(f.Referensi)}" ${S.sel.has(f.id) ? "checked" : ""}>`,
           `<button class="link nowrap" data-edit="${esc(f.id)}" title="Buka faktur">${esc(f.Referensi)}</button>`,
           `<span class="nowrap">${esc(f["Tanggal Faktur"].replace(/(\d+)\/(\d+)\/(\d+)/, "$2/$1/$3"))}</span>`,
-          esc(f["Nama Pembeli"]), kursOf(f) !== 1 ? `<span class="badge">${money(kursOf(f))}</span>` : "-", money(f.dpp), money(f.ppn), status(f, true), fixButton(f)])) + `</div>`}
+          esc(f["Nama Pembeli"]), kursOf(f) !== 1 ? `<span class="badge">${money(kursOf(f))}</span>` : "1", money(f.dpp), money(f.ppn), status(f, true), fixButton(f)])) + `</div>`}
       <div class="listfoot">${S.data && rows.length ? `<span class="${n > ready ? "alert" : "muted"}">Terpilih ${n}: ${ready} siap, ${n - ready} perlu dilengkapi.${n > ready ? " Klik tombol Lengkapi pada faktur yang ditandai." : ""}</span>` : ""}
         ${S.q.trim() && shown.length && (hidden || n !== shown.length) ? `<span>${hidden ? `${hidden} di antaranya di luar hasil pencarian.` : ""} <button type="button" class="link" id="only">Pilih hanya ${shown.length} hasil ini</button></span>` : ""}
         ${S.data && S.data.notes.length ? `<span class="warn">${S.data.notes.map(esc).join(" ")}</span>` : ""}</div></div></div>`;
