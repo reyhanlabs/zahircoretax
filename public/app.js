@@ -485,6 +485,7 @@ const VIEWS = {
     const lines = linesOf(f), trx = f["Kode Transaksi"];
     const at = list.indexOf(f);
     return `<div class="stack review-view"><div class="card filterbar">${field(`Faktur ${at + 1} dari ${list.length}`, select("pick", list.map(x => [x.id, `${x.Referensi} · ${x["Nama Pembeli"]}${x.issues.length ? " (perlu dilengkapi)" : ""}`]), f.id))}
+        <button type="button" class="btn o s" data-view="data">‹ Daftar transaksi</button>
         <button type="button" class="btn o s" data-go="${esc(list[at - 1]?.id || "")}" ${at ? "" : "disabled"}>‹ Sebelumnya</button>
         <button type="button" class="btn o s" data-go="${esc(list[at + 1]?.id || "")}" ${at < list.length - 1 ? "" : "disabled"}>Berikutnya ›</button>${f.issues.length ? "" : `<span class="badge ok">Sudah lengkap</span>`}</div>
       ${nsfpOf(f) ? `<div class="note good">Nomor faktur pajak: <b>${esc(nsfpOf(f).nsfp)}</b>. Faktur ini sudah ada di Coretax, jangan diimpor lagi.</div>` : ""}
