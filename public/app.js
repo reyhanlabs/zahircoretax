@@ -295,6 +295,13 @@ const GUIDE = [
     <ul><li>Tombol <b>Kirim nomor ke Zahir</b> memeriksa nomor dulu (17 digit, tidak ganda), menampilkan preview, lalu menulis nomor ke faktur penjualan di Zahir setelah Anda konfirmasi. Fitur ini baru aktif setelah administrator mengatur server (ZAHIR_NSFP_FIELD).</li>
     <li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
+  ["kalender", "Kalender pajak dan checklist", "cal", `<ol>
+    <li>Buka <b>Kalender Pajak</b>. Bagian atas memuat <b>batas waktu terdekat</b> yang belum selesai: unggah faktur pajak (tanggal 20), setor PPh (15), lapor SPT Masa PPh (20), setor dan lapor PPN (akhir bulan berikutnya).</li>
+    <li>Pilih <b>Masa pajak</b> di checklist. Bila data masa itu sedang ditampilkan di Pilih Transaksi (periode satu bulan), langkah ini dicek otomatis: faktur lengkap, sudah diunduh, sudah bernomor, daftar Coretax diimpor, Pajak Masukan diimpor, pembelian dicocokkan.</li>
+    <li>Langkah yang tidak bisa diketahui aplikasi (periksa ringkasan SPT, setor, dan lapor) ditandai manual: <b>Belum</b>, <b>Selesai</b>, atau <b>Tidak berlaku</b>. Tanda ini tersimpan di browser ini per perusahaan.</li>
+    <li>Isi <b>Hari libur</b> (tanggal yyyy-mm-dd) bila ada libur nasional atau cuti bersama. Batas yang jatuh pada Sabtu, Minggu, atau tanggal itu bergeser ke hari kerja berikutnya.</li></ol>
+    <ul><li>Ini pengingat, bukan pengganti Coretax. Aplikasi tidak melapor atau menyetor apa pun, dan DJP bisa memberi relaksasi, jadi cek pengumuman DJP untuk tanggal pastinya.</li>
+    <li>Bukti potong PPh 21/26 dan PPh unifikasi belum dibuat di aplikasi ini, jadi statusnya diisi manual.</li></ul>`],
   ["fitur", "Daftar fitur per menu", "", `<p>Ringkasan semua menu dan fungsi di aplikasi ini.</p>
     <div class="fgrid"><section><h3>Halaman login</h3>
     <ul><li>Masuk dengan alamat server, email, dan kata sandi Zahir ERP. Server yang pernah dipakai disarankan otomatis, dan ikon mata menampilkan kata sandi.</li>
@@ -328,6 +335,10 @@ const GUIDE = [
     <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi, dan bisa mengirimnya ke Zahir.</li>
     <li><b>Rekonsiliasi dengan Coretax</b> dan <b>Rekonsiliasi ERP vs export</b>.</li>
     <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b> (A4 landscape, semua kolom muat).</li></ul></section>
+    <section><h3>Kalender Pajak</h3>
+    <ul><li><b>Batas waktu terdekat</b>: unggah faktur, setor dan lapor PPh, setor dan lapor PPN, SPT Tahunan, dengan sisa hari.</li>
+    <li><b>Checklist masa pajak</b>: langkah yang dicek otomatis dari data aplikasi dan langkah yang ditandai manual, dengan persentase selesai.</li>
+    <li><b>Hari libur</b>: tanggal tambahan untuk menggeser batas waktu.</li></ul></section>
     <section><h3>Default &amp; Mapping</h3>
     <ul><li><b>Nilai default</b>: NPWP dan TKU penjual, kode transaksi/barang/jasa, tarif PPN, cara hitung diskon, deskripsi baris, baris tanpa PPN, harga termasuk PPN, maksimal faktur per file XML.</li>
     <li><b>Mapping satuan</b>: satuan Zahir ke kode satuan Coretax.</li>
@@ -568,6 +579,7 @@ const VIEWS = {
   }],
 
   sim: ["Simulasi Upload", () => simView()],
+  cal: ["Kalender Pajak", () => calView()],
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
@@ -719,6 +731,82 @@ function masaReport(all) {
       ["Sudah pernah diunduh (XML/Excel) dari aplikasi ini", money(cnt(f => S.done.has(f.id)))],
       ["Sudah punya nomor faktur pajak dari Coretax", money(cnt(f => nsfpOf(f)))]])}
     <div class="muted" style="margin-top:8px">Angka ini membantu memeriksa sebelum mengisi SPT di Coretax. Pelaporan SPT sendiri tetap dilakukan di Coretax. Cocokkan juga lewat Laporan → Rekonsiliasi dengan Coretax.</div>`;
+}
+
+/* ---------- kalender pajak: batas waktu dan checklist per masa pajak (aturan di kalender.js) ---------- */
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${KAL.pad(d.getMonth() + 1)}-${KAL.pad(d.getDate())}`; };
+const masaName = key => { const [y, m] = KAL.parse(key); return new Date(y, m - 1, 1).toLocaleDateString("id-ID", {month:"long", year:"numeric"}); };
+const longDate = iso => { const [y, m, d] = KAL.parse(iso); return new Date(y, m - 1, d).toLocaleDateString("id-ID", {weekday:"long", day:"numeric", month:"long", year:"numeric"}); };
+const calLibur = () => KAL.parseLibur(store.get("libur", ""));
+const calStore = () => store.get(S.slug + "_cal", {});
+const calGet = (masa, id) => (calStore()[masa] || {})[id] || "";
+const calSet = (masa, id, v) => { const all = calStore(); all[masa] = {...(all[masa] || {}), [id]: v}; if (!v) delete all[masa][id]; store.set(S.slug + "_cal", all); };
+// masa yang sedang ditampilkan di Pilih Transaksi (satu bulan penuh atau sebagian) -> bisa diperiksa otomatis
+const calLoaded = masa => !!S.data && S.d1.slice(0, 7) === masa && S.d2.slice(0, 7) === masa;
+const calDefaultMasa = () => { const [y, m] = KAL.parse(todayIso()), [py, pm] = KAL.addMonths(y, m, -1); return `${py}-${KAL.pad(pm)}`; };
+const calSelect = (masa, id, cur) => `<select data-cal="${esc(masa + "|" + id)}" aria-label="Status langkah">${options([["", "Belum"], ["done", "Selesai"], ["na", "Tidak berlaku"]], cur)}</select>`;
+
+// status otomatis satu tugas bila datanya ada di aplikasi; null = tidak bisa ditentukan otomatis
+function calAuto(masa, id) {
+  if (id === "fp_upload" && calLoaded(masa) && S.data.faktur.length) { const n = S.data.faktur.filter(nsfpOf).length; return {ok:n === S.data.faktur.length, text:`${n} dari ${S.data.faktur.length} faktur sudah bernomor Coretax`}; }
+  return null;
+}
+
+function calView() {
+  const today = todayIso(), libur = calLibur(), masa = S.calMasa || calDefaultMasa(), [y, m] = KAL.parse(masa);
+  const done = (mk, t) => { const a = calAuto(mk, t.id); return a ? (a.ok ? "done" : "") : calGet(mk, t.id); };
+
+  // 1. batas terdekat (hanya yang belum selesai)
+  const near = KAL.terdekat(today, libur).filter(t => t.id.startsWith("spt_") || !["done", "na"].includes(done(t.masa, t)));
+  const nearRows = near.map(t => {
+    const l = KAL.label(t.tanggal, today), geser = t.asli !== t.tanggal;
+    return [nw(esc(dmy(t.tanggal))) + `<div class="muted">${esc(longDate(t.tanggal).split(",")[0])}${geser ? ` · bergeser dari ${esc(dmy(t.asli))}` : ""}</div>`, badge(l.tone, l.text), esc(t.label), esc(/^\d{4}-\d{2}$/.test(t.masa) ? masaName(t.masa) : "Tahun " + t.masa), esc(t.grup)];
+  });
+
+  // 2. checklist masa terpilih
+  const loaded = calLoaded(masa), faktur = loaded ? S.data.faktur : [];
+  const step = (label, ok, text, extra = "") => [esc(label), ok === null ? badge("info", text) : badge(ok ? "ok" : "bad", text), extra];
+  const auto = loaded ? [
+    step("Faktur penjualan approved ditarik dari Zahir", faktur.length > 0, faktur.length + " faktur"),
+    step("Semua faktur sudah lengkap", !faktur.some(f => f.issues.length), faktur.some(f => f.issues.length) ? faktur.filter(f => f.issues.length).length + " belum lengkap" : "Lengkap", faktur.some(f => f.issues.length) ? `<button class="btn o s" data-view="export">Lihat yang belum lengkap</button>` : ""),
+    step("Semua faktur sudah diunduh (XML atau Excel)", faktur.every(f => S.done.has(f.id)) && faktur.length > 0, faktur.filter(f => S.done.has(f.id)).length + " dari " + faktur.length),
+    step("Semua faktur sudah bernomor dari Coretax", faktur.every(nsfpOf) && faktur.length > 0, faktur.filter(nsfpOf).length + " dari " + faktur.length, `<button class="btn o s" data-view="report" data-report="nsfp">Nomor faktur pajak</button>`),
+    step("Daftar faktur Coretax diimpor untuk rekonsiliasi", S.ctx.length > 0, S.ctx.length ? S.ctx.length + " baris" : "Belum", `<button class="btn o s" data-view="report" data-report="ctx">Rekonsiliasi</button>`),
+    step("Pajak Masukan Coretax diimpor", pmRows().some(pmInPeriod), pmRows().filter(pmInPeriod).length + " baris", `<button class="btn o s" data-view="report" data-report="pm">Pajak Masukan</button>`),
+    step("Pembelian Zahir ditarik dan dicocokkan", !!(S.pmz && S.pmz.slug === S.slug && S.pmz.d1 === S.d1 && S.pmz.d2 === S.d2), S.pmz && S.pmz.slug === S.slug && S.pmz.d1 === S.d1 && S.pmz.d2 === S.d2 ? S.pmz.rows.length + " faktur" : "Belum", `<button class="btn o s" data-view="report" data-report="pmz">Pembelian vs Pajak Masukan</button>`)
+  ] : [];
+  const autoOk = auto.filter(r => /badge ok/.test(r[1])).length;
+  const tugas = KAL.batas(y, m, libur);
+  const manualSteps = [{id:"m_ringkas", label:"Periksa Ringkasan SPT Masa PPN (angka sudah masuk akal)", tanggal:null, grup:"PPN"}, ...tugas];
+  let manualDone = 0, manualN = 0;
+  const manualRows = manualSteps.map(t => {
+    const a = calAuto(masa, t.id), cur = a ? (a.ok ? "done" : "") : calGet(masa, t.id);
+    if (cur !== "na") manualN++; if (cur === "done") manualDone++;
+    const l = t.tanggal && cur === "" ? KAL.label(t.tanggal, today) : null;
+    return [esc(t.label) + (t.dasar ? `<div class="muted">${esc(t.dasar)}</div>` : ""), a ? badge(a.ok ? "ok" : "bad", a.text) : calSelect(masa, t.id, cur),
+      t.tanggal ? nw(esc(dmy(t.tanggal))) + (t.asli !== t.tanggal ? `<div class="muted">bergeser dari ${esc(dmy(t.asli))}</div>` : "") + (l ? `<div>${badge(l.tone, l.text)}</div>` : "") : ""];
+  });
+  const total = auto.length + manualN, finished = autoOk + manualDone;
+  const pct = total ? Math.round(finished * 100 / total) : 0;
+
+  return `<div class="stack">
+    <div class="card stack"><h2>Batas waktu terdekat</h2>
+      <div class="muted">Hanya yang belum selesai. Tandai selesai di checklist di bawah. Hari ini ${esc(longDate(today))}.</div>
+      ${nearRows.length ? `<div class="scroller all">${table([["Batas"],["Sisa waktu"],["Kewajiban"],["Masa pajak"],["Jenis"]], nearRows)}</div>` : `<p class="muted">Tidak ada batas yang dekat atau terlewat.</p>`}</div>
+    <div class="card stack"><div class="between"><h2>Checklist masa pajak</h2>
+        <div class="row">${field("Masa pajak", `<input type="month" id="calMasa" value="${esc(masa)}">`)}</div></div>
+      <div class="row" style="gap:12px;align-items:center"><div style="flex:1;min-width:140px;background:var(--l);border-radius:6px;height:10px"><div style="width:${pct}%;background:var(--p);height:10px;border-radius:6px"></div></div><b>${finished} dari ${total} langkah selesai (${pct}%)</b></div>
+      ${loaded ? "" : `<div class="note">Langkah yang bisa diperiksa otomatis (faktur lengkap, diunduh, bernomor, rekonsiliasi, pajak masukan) tampil bila data masa <b>${esc(masaName(masa))}</b> sedang ditampilkan di <b>Pilih Transaksi</b> dengan periode satu bulan. Langkah lain tetap bisa ditandai manual.
+        <div style="margin-top:8px"><button class="btn o s" data-view="data">Ke Pilih Transaksi</button></div></div>`}
+      ${loaded ? `<h3>Dicek otomatis dari data aplikasi</h3>${table([["Langkah"],["Status"],[""]], auto)}` : ""}
+      <h3>Ditandai manual</h3>
+      ${table([["Langkah"],["Status"],["Batas waktu"]], manualRows)}
+      <div class="muted">PPh 21/26, PPh unifikasi (PPh 23, 4(2), 22), dan PPh 25 dilaporkan di Coretax; aplikasi ini belum membuat bukti potongnya, jadi statusnya diisi manual. Pilih <b>Tidak berlaku</b> untuk kewajiban yang tidak Anda punya.</div></div>
+    <div class="card stack"><h2>Hari libur</h2>
+      <div class="muted">Batas yang jatuh pada Sabtu atau Minggu otomatis dimundurkan ke hari kerja berikutnya. Untuk hari libur nasional dan cuti bersama, isi tanggalnya di sini (format <b>yyyy-mm-dd</b>, pisahkan dengan koma atau baris baru), mengikuti pengumuman pemerintah dan DJP. Tersimpan di browser ini.</div>
+      <textarea id="calLibur" rows="3" placeholder="contoh: 2027-01-01, 2027-02-08">${esc(store.get("libur", ""))}</textarea>
+      <div class="muted">${libur.size} tanggal libur terbaca.</div></div>
+    <div class="muted">Batas waktu mengikuti PMK 81/2024 (setor PPh tanggal 15, PPN akhir bulan berikutnya), batas lapor SPT Masa PPh tanggal 20, dan PER-11/PJ/2025 (unggah faktur pajak tanggal 20). SPT Tahunan: Orang Pribadi 31 Maret, Badan 30 April. DJP bisa memberi relaksasi atau mengubah aturan, jadi anggap ini pengingat dan cek pengumuman DJP untuk tanggal pastinya.</div></div>`;
 }
 
 /* ---------- laporan untuk SPT Masa PPN: bahan pemeriksaan sebelum lapor; pelaporan tetap dilakukan di Coretax ---------- */
@@ -1178,7 +1266,7 @@ document.addEventListener("click", async e => {
   if (d.act === "switch") { if (await leave()) { screen("companies"); remember(); } return; }
   if (d.open) return run(b, () => openCompany(d.open));
   if (d.fix) return fix(d.fix);
-  if (d.view) { if (await leave()) { S.back = ""; if (d.guide) S.guide = d.guide; go(d.view); toTop(); } return; }
+  if (d.view) { if (await leave()) { S.back = ""; if (d.guide) S.guide = d.guide; if (d.report) { S.report = d.report; S.pick = null; } go(d.view); toTop(); } return; }
   if (d.go) { if (await leave()) { S.current = d.go; go("review"); toTop(); } return; }
   if (d.edit) { S.back = ""; S.sel.add(d.edit); S.current = d.edit; return go("review"); }
   if (d.forget !== undefined) {
@@ -1288,6 +1376,9 @@ document.addEventListener("change", e => {
   if (t.id === "pmFile") { const file = t.files[0]; return file && run(null, () => readPm(file)); }
   if (t.id === "nsfpFile") { const file = t.files[0]; return file && run(null, () => readNsfp(file, {})); }
   if (t.id === "report") { S.pick = null; S.report = t.value; return go("report"); }
+  if (t.id === "calMasa") { if (/^\d{4}-\d{2}$/.test(t.value)) S.calMasa = t.value; return go("cal"); }
+  if (t.id === "calLibur") { store.set("libur", t.value); return go("cal"); }
+  if (t.dataset.cal) { const [masa, id] = t.dataset.cal.split("|"); calSet(masa, id, t.value); return go("cal"); }
   // NPWP/NIK 16 digit yang diisi manual: sesuaikan jenis identitas dan ID TKU-nya
   if (t.id === "npwp" && t.closest("#invoice")) {
     const n = t.value.replace(/\D/g, ""), tku = $("invoice").querySelector("#tku"), type = $("invoice").querySelector("#idtype");

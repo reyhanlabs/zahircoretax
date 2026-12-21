@@ -2,6 +2,10 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.6.0", date: "2026-12-21", items: [
+    "Menu baru: Kalender Pajak. Batas waktu terdekat (unggah faktur, setor dan lapor PPh, setor dan lapor PPN, SPT Tahunan) lengkap dengan sisa hari, dan pergeseran bila jatuh pada Sabtu, Minggu, atau hari libur yang Anda isi.",
+    "Checklist per masa pajak: faktur lengkap, diunduh, bernomor, rekonsiliasi Coretax, Pajak Masukan, dan pembelian dicek otomatis dari data aplikasi; setor dan lapor ditandai manual. Tanda tersimpan di browser per perusahaan.",
+    "Panduan, FAQ, dan Daftar fitur per menu dilengkapi."]},
   {v: "1.5.1", date: "2026-12-21", items: [
     "Cetak diperbaiki: isi halaman dicetak dari salinan terpisah, jadi preview cetak tidak lagi kosong dan tidak ada halaman kosong di akhir. Laporan memakai A4 landscape, Panduan A4 portrait.",
     "Diagnosa selisih jumlah faktur dengan Zahir: penjualan memberi catatan bila ada transaksi jenis lain atau faktur tanpa baris barang/jasa yang tidak ikut; pembelian menampilkan jumlah dibaca, status, dan rentang tanggal.",
