@@ -2,6 +2,11 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.5.1", date: "2026-12-21", items: [
+    "Cetak diperbaiki: isi halaman dicetak dari salinan terpisah, jadi preview cetak tidak lagi kosong dan tidak ada halaman kosong di akhir. Laporan memakai A4 landscape, Panduan A4 portrait.",
+    "Diagnosa selisih jumlah faktur dengan Zahir: penjualan memberi catatan bila ada transaksi jenis lain atau faktur tanpa baris barang/jasa yang tidak ikut; pembelian menampilkan jumlah dibaca, status, dan rentang tanggal.",
+    "Batas halaman penarikan faktur pembelian dinaikkan (sebelumnya 6.000 faktur); yang membatasi kini waktu server.",
+    "Permintaan dengan isi JSON yang bukan objek kini ditolak dengan pesan jelas (400)."]},
   {v: "1.5.0", date: "2026-12-21", items: [
     "Laporan baru: Pembelian Zahir vs Pajak Masukan Coretax. Faktur pembelian approved ditarik dari Zahir (hanya dibaca) dan dicocokkan dengan file Pajak Masukan.",
     "Penarikan faktur pembelian kini berhenti sebelum batas waktu server dan memberi catatan, tidak lagi gagal tanpa hasil pada data yang banyak.",

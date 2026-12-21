@@ -103,7 +103,9 @@ def server_of(raw):
 
 
 def body():
-    return request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict): raise ApiError("Isi permintaan tidak valid (harus berupa objek JSON).")
+    return data
 
 
 def conn(b):

@@ -345,22 +345,30 @@ aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
 .savebar[data-off]{display:none}
 .filepick{flex-wrap:wrap}.fname{font-size:13px;word-break:break-all}
 
-/* Cetak laporan: kertas A4 landscape, huruf lebih kecil, tabel muat selebar kertas (tidak kepotong) */
-@page rep{size:A4 landscape;margin:10mm}
-@page{margin:10mm}
+/* Cetak: isi halaman disalin ke #printRoot (lihat app.js) supaya tidak terkena layout aplikasi (tinggi layar, overflow, flex) */
+#printRoot{display:none}
 @media print{
-  .report-view{page:rep}
-  body,#view{font-size:11px;line-height:1.35}
-  #view h1{font-size:16px}
-  #view .note{font-size:11px;padding:6px 8px}
-  #view .scroller,#view .all{overflow:visible!important;max-height:none!important;width:auto!important}
-  #view table{width:100%!important;min-width:0!important;table-layout:auto;font-size:10.5px}
-  #view th,#view td{padding:4px 6px!important;white-space:normal!important;overflow-wrap:break-word}
-  #view th{word-break:normal;overflow-wrap:normal}
-  #view th{position:static!important}
-  #view tr{break-inside:avoid}
-  #view thead{display:table-header-group}
-  #view tfoot{display:table-row-group}
-  #view .badge,#view .pill,#view .st{padding:1px 6px;font-size:10px;white-space:nowrap!important}
-  #view .num,#view td.r,#view th.r{white-space:nowrap!important}
+  html.printing body>*{display:none!important}
+  html.printing body>#printRoot{display:block!important;position:static;background:#fff;color:#000;font-size:11px;line-height:1.35}
+  html.printing,html.printing body{height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;padding:0!important}
+  #printRoot,#printRoot *{height:auto!important;min-height:0!important;max-height:none!important;position:static!important;overflow:visible!important;transform:none!important;animation:none!important}
+  #printRoot{break-after:avoid;overflow:hidden!important}
+  #printRoot *:last-child{margin-bottom:0!important}
+  #printRoot .noprint,#printRoot button,#printRoot .btn,#printRoot canvas{display:none!important}
+  #printRoot .card{box-shadow:none;border:0;padding:0;background:#fff}
+  #printRoot h1{font-size:16px}
+  #printRoot .note{font-size:11px;padding:6px 8px}
+  #printRoot .scroller,#printRoot .all{overflow:visible!important;max-height:none!important;height:auto!important;width:auto!important}
+  #printRoot table{width:100%!important;min-width:0!important;table-layout:auto;font-size:10.5px}
+  #printRoot th,#printRoot td{padding:4px 6px!important;white-space:normal!important;overflow-wrap:break-word}
+  #printRoot th{word-break:normal;overflow-wrap:normal;position:static!important}
+  #printRoot tr{break-inside:avoid}
+  #printRoot thead{display:table-header-group}
+  #printRoot .badge{padding:1px 6px;font-size:10px;white-space:nowrap!important}
+  #printRoot .num,#printRoot td.r,#printRoot th.r{white-space:nowrap!important}
+  #printRoot .panel[data-off]{display:block!important}
+  #printRoot .stack{display:block}
+  #printRoot .stack>*{margin-bottom:10px}
+  #printRoot details{break-inside:avoid}
+  #printRoot .fgrid{display:block}
 }

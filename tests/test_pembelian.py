@@ -101,3 +101,11 @@ def test_endpoint_error_server_zahir_jadi_502(client, monkeypatch):
     monkeypatch.setattr(web, "conn", lambda b: F)
     r = client.post("/api/pembelian", json={"slug": "x.y", "d1": "2026-12-01", "d2": "2026-12-31"}, headers={"Authorization": "Bearer real"})
     assert r.status_code == 502 and "gagal dibaca" in r.get_json()["error"]
+
+
+def test_diagnosa_tarikan_memuat_jumlah_status_dan_rentang_tanggal(monkeypatch):
+    fake, calls = pages([invoice(1, "2026-12-05"), invoice(2, "2026-11-20")], total=2)
+    monkeypatch.setattr(core.requests, "get", fake)
+    d = core.fetch_purchases(F, "2026-12-01", "2026-12-31")["diag"]
+    assert d["dibaca"] == 2 and d["per_halaman"] == 2 and d["status"] == {"approved": 2}
+    assert d["tanggal_awal"] == "2026-11-20" and d["tanggal_akhir"] == "2026-12-05"

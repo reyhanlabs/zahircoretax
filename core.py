@@ -26,6 +26,14 @@ WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}' AND j.kelompok = 4{CUST}
   AND COALESCE(j.status::text, 'approved') <> 'approved'
   AND EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id)
 GROUP BY j.status::text;"""
+# Diagnosa selisih jumlah: transaksi jenis lain yang punya baris penjualan, dan faktur approved tanpa baris barang/jasa
+Q_OTHER_KELOMPOK = """SELECT j.kelompok::text AS kelompok, COUNT(*) AS n FROM public.g_jurnal j
+WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}' AND j.kelompok <> 4{CUST}{STATUS}
+  AND EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id)
+GROUP BY j.kelompok;"""
+Q_NO_LINES = """SELECT COUNT(*) AS n FROM public.g_jurnal j
+WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}' AND j.kelompok = 4{CUST}{STATUS}
+  AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id);"""
 
 # Kolom pembeli opsional: tidak semua versi/server Zahir punya kolom ini. Bila tidak ada, pakai nilai pengganti.
 #   kunci = (tabel, kolom) -> (ekspresi bila ada, ekspresi pengganti bila tidak ada)
@@ -292,7 +300,7 @@ def parse_ref_xlsx(path):
 # ---------------------------------------------------------------- faktur pembelian (REST API Zahir)
 PURCHASE_PATH = "/api/v2/purchases_invoices"
 PURCHASE_PER_PAGE = 100
-PURCHASE_MAX_PAGES = 60                       # batas pengaman: 6.000 faktur per tarikan
+PURCHASE_MAX_PAGES = 300                      # batas pengaman; yang menentukan sebenarnya PURCHASE_BUDGET
 PURCHASE_BUDGET = 45                          # detik; function Vercel dibatasi 60 detik, jadi berhenti sebelum itu
 
 
@@ -318,6 +326,7 @@ def fetch_purchases(f, d1, d2):
     root = f"{f['protocol'].lower()}://{f['server']}"
     h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"], "Accept": "application/json"}
     rows, skip, page, last, t0, timed_out = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1, time.monotonic(), False
+    diag = {"dibaca": 0, "per_halaman": 0, "total_server": None, "status": {}, "tanggal_awal": "", "tanggal_akhir": ""}
     while page <= min(last, PURCHASE_MAX_PAGES):
         if page > 1 and time.monotonic() - t0 > PURCHASE_BUDGET: timed_out = True; break
         r = requests.get(root + PURCHASE_PATH, headers=h, timeout=min(30, max(5, 55 - (time.monotonic() - t0))), allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
@@ -329,17 +338,26 @@ def fetch_purchases(f, d1, d2):
         try: last = max(1, int(ctx.get("total_pages") or 1))
         except (TypeError, ValueError): last = 1
         items = [x for x in (data.get("results") or []) if isinstance(x, dict)]
+        if page == 1:
+            diag["per_halaman"] = len(items)
+            for k in ("total_items", "total_count", "total", "count"):
+                if isinstance(ctx.get(k), (int, float)): diag["total_server"] = int(ctx[k]); break
         for x in items:
             row = purchase_row(x)
+            diag["dibaca"] += 1
+            st = row["status"].lower() or "(kosong)"; diag["status"][st] = diag["status"].get(st, 0) + 1
+            if row["tanggal"]:
+                if not diag["tanggal_awal"] or row["tanggal"] < diag["tanggal_awal"]: diag["tanggal_awal"] = row["tanggal"]
+                if row["tanggal"] > diag["tanggal_akhir"]: diag["tanggal_akhir"] = row["tanggal"]
             if row["status"].lower() != "approved": skip["belum_approved"] += 1
             elif not (d1 <= row["tanggal"] <= d2): skip["di_luar_periode"] += 1
             else: rows.append(row)
         if not items: break
         page += 1
-    notes = [f"Hanya {PURCHASE_MAX_PAGES * PURCHASE_PER_PAGE} faktur pembelian pertama yang dibaca; sisanya tidak ikut. Persempit data di Zahir atau hubungi pengembang."] if last > PURCHASE_MAX_PAGES else []
+    notes = [f"Hanya {PURCHASE_MAX_PAGES} halaman pertama ({diag['dibaca']} faktur) yang dibaca; sisanya tidak ikut. Persempit periodenya."] if last > PURCHASE_MAX_PAGES else []
     if timed_out: notes.append(f"Penarikan dihentikan setelah {page - 1} dari {last} halaman karena terlalu lama. Faktur sisanya tidak ikut: persempit periodenya lalu tarik lagi.")
     rows.sort(key=lambda r: (r["tanggal"], r["nomor"]))
-    return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES)}
+    return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES), "diag": diag}
 
 
 ALL_CUST = "(Semua customer)"
@@ -544,9 +562,11 @@ def fetch(f):
     avail = detect_cols(f)                                     # kolom opsional yang ada di database ini
     status = STATUS_SQL if ("g_jurnal", "status") in avail else ""
     sub = lambda q: (q.replace("{D1}", d1).replace("{D2}", d2).replace("{CUST}", cf).replace("{STATUS}", status))
-    pool = ThreadPoolExecutor(2)
+    pool = ThreadPoolExecutor(4)
     detail = pool.submit(fetch_detail, sub, f, avail)
     skipped = pool.submit(run, sub(Q_SKIPPED), f) if status else None
+    other_k = pool.submit(run, sub(Q_OTHER_KELOMPOK), f)
+    no_lines = pool.submit(run, sub(Q_NO_LINES), f)
     pool.shutdown(wait=False)
     fak, err, cols = [], None, set(avail) & set(OPTIONAL_COLS) | ({("emails", "data_id")} & set(avail))
     for _ in range(len(OPTIONAL_COLS) + 2):
@@ -580,6 +600,14 @@ def fetch(f):
                 notes.append(f"{int(float(row['n']))} faktur berstatus \"{row['status']}\" tidak ikut diambil.")
         except Exception:
             notes.append("Faktur yang belum disetujui tidak ikut diambil.")
+    try:                                                       # diagnosa selisih jumlah faktur dengan Zahir; gagal = diabaikan
+        for row in other_k.result():
+            n = int(float(row["n"]))
+            if n: notes.append(f"{n} transaksi jenis lain (kelompok {row['kelompok']}) di periode ini punya baris penjualan, tetapi tidak ikut karena hanya jenis Faktur Penjualan (kelompok 4) yang diambil.")
+        n = int(float((no_lines.result() or [{"n": 0}])[0]["n"]))
+        if n: notes.append(f"{n} faktur penjualan approved tidak ikut karena tidak punya baris barang/jasa di tabel sales.")
+    except Exception:
+        pass
     if ("sales", "nilaikurs") not in avail:
         notes.append("Kurs faktur tidak bisa dibaca: faktur valas belum dirupiahkan. Periksa sebelum export.")
     if ("items_taxes", "tax_id") not in avail:

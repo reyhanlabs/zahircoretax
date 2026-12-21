@@ -847,6 +847,7 @@ function pmzReport() {
     ${table([["Status"],["Tanggal"],["Faktur Zahir"],["Pemasok"],["Nomor faktur pajak (Coretax)"],["DPP Zahir","r"],["DPP Coretax","r"],["PPN Zahir","r"],["PPN Coretax","r"],["Selisih PPN","r"]], rows,
       [fl === "all" ? "Jumlah" : "Jumlah (sesuai filter)", "", "", "", "", "", "", money(sumz), money(sumc), cmp ? money(sumz - sumc) : ""])}
     <div class="muted" style="margin-top:8px">Tampilan: <b>${esc(PMZ_FILTER.find(x => x[0] === fl)[1])}</b> (${shown.length} dari ${m.length} baris). ${z.rows.length} faktur pembelian approved di periode ini; ${withPpn.length} ber-PPN dibandingkan, ${z.rows.length - withPpn.length} tanpa PPN ditampilkan tetapi tidak dibandingkan.${z.skipped.belum_approved ? ` ${z.skipped.belum_approved} faktur belum approved dilewati.` : ""} ${z.notes.map(esc).join(" ")}</div>
+    ${z.diag ? `<div class="muted">Diagnosa tarikan: dibaca ${money(z.diag.dibaca)} faktur${z.diag.total_server != null ? ` dari ${money(z.diag.total_server)} menurut server` : ""} (${money(z.pages)} halaman, ${money(z.diag.per_halaman)} per halaman); status: ${Object.entries(z.diag.status).map(([k, n]) => esc(k) + " " + money(n)).join(", ") || "-"}; tanggal faktur ${esc(z.diag.tanggal_awal || "-")} s/d ${esc(z.diag.tanggal_akhir || "-")}; di luar periode ${money(z.skipped.di_luar_periode)}. Jika jumlahnya tetap beda dari Zahir, cocokkan angka ini dengan daftar di Zahir.</div>` : ""}<div>
     <div class="muted" style="margin-top:8px">Pencocokan memakai DPP dan PPN yang sama persis, karena daftar faktur pembelian dari Zahir tidak memuat nomor faktur pajak dan NPWP pemasok. Nilai yang dibukukan berbeda dari faktur pajak muncul sebagai "DPP beda", "Hanya di Zahir", atau "Hanya di Coretax". Nilai diambil dalam mata uang dasar (Rupiah).</div>`;
 }
 
@@ -1420,3 +1421,18 @@ document.addEventListener("submit", e => {
 })();
 
 document.querySelectorAll("[data-ver]").forEach(e => { e.textContent = "v" + VERSION; });
+
+// Cetak (tombol Cetak / PDF maupun Ctrl+P): salin isi halaman ke #printRoot dan atur kertas. Laporan memakai A4 landscape.
+addEventListener("beforeprint", () => {
+  const view = $("view"); if (!view) return;
+  const root = document.createElement("div"); root.id = "printRoot";
+  root.innerHTML = view.innerHTML;
+  root.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
+  const css = document.createElement("style"); css.id = "printPage";
+  css.textContent = `@page{size:A4 ${S.view === "report" || S.view === "export" ? "landscape" : "portrait"};margin:10mm}`;
+  document.head.appendChild(css); document.body.appendChild(root); document.documentElement.classList.add("printing");
+});
+addEventListener("afterprint", () => {
+  document.documentElement.classList.remove("printing");
+  $("printRoot")?.remove(); $("printPage")?.remove();
+});

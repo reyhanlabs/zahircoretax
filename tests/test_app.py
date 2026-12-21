@@ -674,3 +674,10 @@ def test_kirim_nomor_satu_gagal_tidak_menghentikan_yang_lain(client, monkeypatch
     rows = client.post("/api/nsfp/push", json={"items": items}, headers=DEMO).get_json()["rows"]
     assert [x["status"] for x in rows] == ["gagal", "terkirim"] and "422" in rows[0]["pesan"] and sent == [("2", "04002600000000002")]
 
+
+
+def test_isi_permintaan_bukan_objek_ditolak_400(client):
+    for ep in ["/api/login", "/api/preview", "/api/pembelian"]:
+        for raw in ['"x"', "5", "[1]"]:
+            r = client.post(ep, data=raw, content_type="application/json")
+            assert r.status_code == 400 and "tidak valid" in r.get_json()["error"], (ep, raw)

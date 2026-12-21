@@ -67,4 +67,5 @@ def purchases(d1, d2):
              "mata_uang": "IDR", "kurs": 1.0, "dpp": float(dpp), "ppn": float(ppn), "total": float(dpp + ppn)}
             for i, (day, nama, dpp, ppn) in enumerate(_PURCHASES, 1)]
     rows = [r for r in rows if d1 <= r["tanggal"] <= d2]
-    return {"rows": rows, "skipped": {"belum_approved": 1, "di_luar_periode": 0}, "notes": [], "pages": 1}
+    return {"rows": rows, "skipped": {"belum_approved": 1, "di_luar_periode": 0}, "notes": [], "pages": 1,
+            "diag": {"dibaca": 10, "per_halaman": 10, "total_server": 10, "status": {"approved": 9, "draft": 1}, "tanggal_awal": f"{month}-02", "tanggal_akhir": f"{month}-28"}}
