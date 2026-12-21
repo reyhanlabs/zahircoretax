@@ -812,8 +812,8 @@ function pmzMatch() {
   cx.forEach((r, i) => { if (!used.has(i)) out.push({z:null, c:r, st:"coretax"}); });
   return out;
 }
-const PMZ_ST = {ok:["ok", "Cocok"], dpp:["bad", "DPP beda"], zahir:["bad", "Hanya di Zahir"], coretax:["bad", "Hanya di Coretax"], none:["info", "Belum dibandingkan"]};
-const PMZ_ORDER = {coretax:0, zahir:1, dpp:2, ok:3, none:4};
+const PMZ_ST = {ok:["ok", "Cocok"], dpp:["bad", "DPP beda"], zahir:["bad", "Hanya di Zahir"], coretax:["bad", "Hanya di Coretax"], none:["info", "Belum dibandingkan"], nol:["info", "Tanpa PPN"]};
+const PMZ_ORDER = {coretax:0, zahir:1, dpp:2, ok:3, none:4, nol:5};
 const pmzChecks = check => {
   const z = S.pmz && S.pmz.slug === S.slug && S.pmz.d1 === S.d1 && S.pmz.d2 === S.d2 ? S.pmz : null;
   if (!z) return [check(false, "Pembelian Zahir cocok dengan Pajak Masukan Coretax", "Faktur pembelian belum ditarik (Laporan → Pembelian Zahir vs Pajak Masukan Coretax)")];
@@ -829,7 +829,8 @@ function pmzReport() {
     <div class="row noprint"><button class="btn b" id="pmzLoad">${z ? "Tarik ulang dari Zahir" : "Tarik faktur pembelian dari Zahir"}</button></div>`;
   if (!z) return intro + `<p class="muted">Belum ada data pembelian.</p>`;
   const withPpn = z.rows.filter(r => r.ppn > 0), cmp = pmRows().length > 0;
-  const m = cmp ? pmzMatch() : withPpn.map(r => ({z:r, c:null, st:"none"}));
+  // semua faktur pembelian yang ditarik tampil; yang PPN-nya 0 diberi status "Tanpa PPN" dan tidak ikut dicocokkan
+  const m = [...(cmp ? pmzMatch() : withPpn.map(r => ({z:r, c:null, st:"none"}))), ...z.rows.filter(r => !(r.ppn > 0)).map(r => ({z:r, c:null, st:"nol"}))];
   m.sort((a, b) => PMZ_ORDER[a.st] - PMZ_ORDER[b.st] || String((a.z ? a.z.tanggal : a.c[1])).localeCompare(String(b.z ? b.z.tanggal : b.c[1])));
   const n = k => m.filter(x => x.st === k).length, ppn = (k, side) => m.filter(x => x.st === k && x[side]).reduce((a, x) => a + (side === "z" ? x.z.ppn : x.c[5]), 0);
   const stale = z.d1 !== S.d1 || z.d2 !== S.d2;
@@ -838,11 +839,12 @@ function pmzReport() {
     x.c ? nw(esc(x.c[0])) : "", x.z ? money(x.z.dpp) : "", x.c ? money(x.c[4]) : "", x.z ? money(x.z.ppn) : "", x.c ? money(x.c[5]) : "", x.z && x.c ? money(x.z.ppn - x.c[5]) : ""]);
   return `${intro}
     ${stale ? `<div class="note issues" style="margin-top:8px">Data ditarik untuk periode ${dmy(z.d1)} s/d ${dmy(z.d2)}, berbeda dengan periode sekarang. Klik <b>Tarik ulang</b>.</div>` : ""}
+    ${!withPpn.length ? `<div class="note issues" style="margin-top:8px">Semua ${z.rows.length} faktur pembelian tercatat <b>PPN 0</b> di Zahir (field total_tax), jadi tidak ada yang bisa dicocokkan dengan Pajak Masukan. Bila seharusnya ada PPN, periksa pajak pada faktur pembelian itu di Zahir.</div>` : ""}
     ${!cmp ? `<div class="note" style="margin-top:8px">File Pajak Masukan Coretax belum diimpor, jadi faktur belum bisa dibandingkan. Impor dulu di menu <b>Pajak Masukan</b>.</div>`
-      : `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${badge("ok", n("ok") + " cocok")} ${badge(n("dpp") ? "bad" : "ok", n("dpp") + " DPP beda")} ${badge(n("zahir") ? "bad" : "ok", n("zahir") + " hanya di Zahir (PPN Rp " + money(ppn("zahir", "z")) + ")")} ${badge(n("coretax") ? "bad" : "ok", n("coretax") + " hanya di Coretax (PPN Rp " + money(ppn("coretax", "c")) + ")")}</div>`}
+      : `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${badge("ok", n("ok") + " cocok")} ${badge(n("dpp") ? "bad" : "ok", n("dpp") + " DPP beda")} ${badge(n("zahir") ? "bad" : "ok", n("zahir") + " hanya di Zahir (PPN Rp " + money(ppn("zahir", "z")) + ")")} ${badge(n("coretax") ? "bad" : "ok", n("coretax") + " hanya di Coretax (PPN Rp " + money(ppn("coretax", "c")) + ")")}${n("nol") ? " " + badge("info", n("nol") + " tanpa PPN") : ""}</div>`}
     ${table([["Status"],["Tanggal"],["Faktur Zahir"],["Pemasok"],["Nomor faktur pajak (Coretax)"],["DPP Zahir","r"],["DPP Coretax","r"],["PPN Zahir","r"],["PPN Coretax","r"],["Selisih PPN","r"]], rows,
       ["Jumlah", "", "", "", "", "", "", money(sumz), money(sumc), cmp ? money(sumz - sumc) : ""])}
-    <div class="muted" style="margin-top:8px">${z.rows.length} faktur pembelian approved di periode ini; ${withPpn.length} ber-PPN dibandingkan, ${z.rows.length - withPpn.length} tanpa PPN dilewati.${z.skipped.belum_approved ? ` ${z.skipped.belum_approved} faktur belum approved dilewati.` : ""} ${z.notes.map(esc).join(" ")}</div>
+    <div class="muted" style="margin-top:8px">${z.rows.length} faktur pembelian approved di periode ini; ${withPpn.length} ber-PPN dibandingkan, ${z.rows.length - withPpn.length} tanpa PPN ditampilkan tetapi tidak dibandingkan.${z.skipped.belum_approved ? ` ${z.skipped.belum_approved} faktur belum approved dilewati.` : ""} ${z.notes.map(esc).join(" ")}</div>
     <div class="muted" style="margin-top:8px">Pencocokan memakai DPP dan PPN yang sama persis, karena daftar faktur pembelian dari Zahir tidak memuat nomor faktur pajak dan NPWP pemasok. Nilai yang dibukukan berbeda dari faktur pajak muncul sebagai "DPP beda", "Hanya di Zahir", atau "Hanya di Coretax". Nilai diambil dalam mata uang dasar (Rupiah).</div>`;
 }
 
@@ -1012,7 +1014,8 @@ async function backupRestore(file) {
 async function pmzLoad() {
   const r = await api("/api/pembelian", {server:S.server, slug:S.slug, d1:S.d1, d2:S.d2});
   S.pmz = {slug:S.slug, d1:S.d1, d2:S.d2, ...r}; go("report");
-  toast(`${r.rows.length} faktur pembelian approved ditarik dari Zahir.${r.notes.length ? " " + r.notes.join(" ") : ""}`, r.notes.length > 0);
+  const adaPpn = r.rows.filter(x => x.ppn > 0).length;
+  toast(`${r.rows.length} faktur pembelian approved ditarik dari Zahir (${adaPpn} ber-PPN).${r.notes.length ? " " + r.notes.join(" ") : ""}`, r.notes.length > 0 || (r.rows.length > 0 && !adaPpn));
 }
 async function readPm(file) {
   if (file.size > 2.8 * 1024 * 1024) throw new Error("File terlalu besar (maksimal 2,8 MB). Ekspor per masa pajak.");
