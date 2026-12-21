@@ -1,3 +1,17 @@
+diff -ruN a/app.py b/app.py
+--- a/app.py	2026-12-21 05:24:20.000000000 +0700
++++ b/app.py	2026-12-21 11:29:49.000000000 +0700
+@@ -103,7 +103,9 @@
+ 
+ 
+ def body():
+-    return request.get_json(silent=True) or {}
++    data = request.get_json(silent=True) or {}
++    if not isinstance(data, dict): raise ApiError("Isi permintaan tidak valid (harus berupa objek JSON).")
++    return data
+ 
+ 
+ def conn(b):
 diff -ruN a/core.py b/core.py
 --- a/core.py	2026-12-21 05:24:20.000000000 +0700
 +++ b/core.py	2026-12-21 11:18:03.000000000 +0700
@@ -115,7 +129,7 @@ diff -ruN a/demo.py b/demo.py
 +            "diag": {"dibaca": 10, "per_halaman": 10, "total_server": 10, "status": {"approved": 9, "draft": 1}, "tanggal_awal": f"{month}-02", "tanggal_akhir": f"{month}-28"}}
 diff -ruN a/public/app.js b/public/app.js
 --- a/public/app.js	2026-12-21 05:24:20.000000000 +0700
-+++ b/public/app.js	2026-12-21 11:18:03.000000000 +0700
++++ b/public/app.js	2026-12-21 11:31:19.000000000 +0700
 @@ -278,17 +278,22 @@
    ["laporan", "4. Laporan", "report", `<ul>
      <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
@@ -164,9 +178,28 @@ diff -ruN a/public/app.js b/public/app.js
      <div class="muted" style="margin-top:8px">Pencocokan memakai DPP dan PPN yang sama persis, karena daftar faktur pembelian dari Zahir tidak memuat nomor faktur pajak dan NPWP pemasok. Nilai yang dibukukan berbeda dari faktur pajak muncul sebagai "DPP beda", "Hanya di Zahir", atau "Hanya di Coretax". Nilai diambil dalam mata uang dasar (Rupiah).</div>`;
  }
  
+@@ -1408,3 +1415,18 @@
+ })();
+ 
+ document.querySelectorAll("[data-ver]").forEach(e => { e.textContent = "v" + VERSION; });
++
++// Cetak (tombol Cetak / PDF maupun Ctrl+P): salin isi halaman ke #printRoot dan atur kertas. Laporan memakai A4 landscape.
++addEventListener("beforeprint", () => {
++  const view = $("view"); if (!view) return;
++  const root = document.createElement("div"); root.id = "printRoot";
++  root.innerHTML = view.innerHTML;
++  root.querySelectorAll("[id]").forEach(e => e.removeAttribute("id"));
++  const css = document.createElement("style"); css.id = "printPage";
++  css.textContent = `@page{size:A4 ${S.view === "report" || S.view === "export" ? "landscape" : "portrait"};margin:10mm}`;
++  document.head.appendChild(css); document.body.appendChild(root); document.documentElement.classList.add("printing");
++});
++addEventListener("afterprint", () => {
++  document.documentElement.classList.remove("printing");
++  $("printRoot")?.remove(); $("printPage")?.remove();
++});
 diff -ruN a/public/changelog.js b/public/changelog.js
 --- a/public/changelog.js	2026-12-21 05:24:20.000000000 +0700
-+++ b/public/changelog.js	2026-12-21 11:18:26.000000000 +0700
++++ b/public/changelog.js	2026-12-21 11:31:43.000000000 +0700
 @@ -2,6 +2,13 @@
  /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
     Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
@@ -174,7 +207,7 @@ diff -ruN a/public/changelog.js b/public/changelog.js
 +  {v: "1.5.0", date: "2026-12-21", items: [
 +    "Laporan baru: Pembelian Zahir vs Pajak Masukan Coretax. Faktur pembelian approved ditarik dari Zahir (hanya dibaca) dan dicocokkan dengan file Pajak Masukan.",
 +    "Penarikan faktur pembelian kini berhenti sebelum batas waktu server dan memberi catatan, tidak lagi gagal tanpa hasil pada data yang banyak.",
-+    "Cetak laporan diperbaiki: kertas A4 landscape dengan huruf lebih kecil, sehingga tabel lebar (misalnya Lampiran A-2) tidak lagi kebesaran dan kepotong di sisi kanan.",
++    "Cetak diperbaiki: isi halaman dicetak dari salinan terpisah, jadi preview cetak tidak lagi kosong. Laporan memakai A4 landscape dengan huruf lebih kecil, sehingga tabel lebar (misalnya Lampiran A-2) tidak kebesaran atau kepotong. Panduan tetap A4 portrait.",
 +    "Diagnosa selisih jumlah faktur dengan Zahir: penjualan memberi catatan bila ada transaksi jenis lain atau faktur tanpa baris barang/jasa yang tidak ikut; pembelian menampilkan jumlah dibaca, status, dan rentang tanggal.",
 +    "Batas halaman penarikan faktur pembelian dinaikkan (sebelumnya 6.000 faktur); yang membatasi kini waktu server.",
 +    "Panduan dilengkapi: semua laporan, Pembelian vs Pajak Masukan, Kirim nomor ke Zahir, dan tips cetak."]},
@@ -196,30 +229,49 @@ diff -ruN a/public/faq.js b/public/faq.js
  
 diff -ruN a/public/style.css b/public/style.css
 --- a/public/style.css	2026-12-21 05:24:20.000000000 +0700
-+++ b/public/style.css	2026-12-21 08:26:38.000000000 +0700
-@@ -344,3 +344,22 @@
++++ b/public/style.css	2026-12-21 11:31:19.000000000 +0700
+@@ -344,3 +344,27 @@
  @media (max-width:900px){.steps2{grid-template-columns:1fr}}
  .savebar[data-off]{display:none}
  .filepick{flex-wrap:wrap}.fname{font-size:13px;word-break:break-all}
 +
-+/* Cetak laporan: kertas A4 landscape, huruf lebih kecil, tabel muat selebar kertas (tidak kepotong) */
-+@page rep{size:A4 landscape;margin:10mm}
-+@page{margin:10mm}
++/* Cetak: isi halaman disalin ke #printRoot (lihat app.js) supaya tidak terkena layout aplikasi (tinggi layar, overflow, flex) */
++#printRoot{display:none}
 +@media print{
-+  .report-view{page:rep}
-+  body,#view{font-size:11px;line-height:1.35}
-+  #view h1{font-size:16px}
-+  #view .note{font-size:11px;padding:6px 8px}
-+  #view .scroller,#view .all{overflow:visible!important;max-height:none!important;width:auto!important}
-+  #view table{width:100%!important;min-width:0!important;table-layout:auto;font-size:10.5px}
-+  #view th,#view td{padding:4px 6px!important;white-space:normal!important;overflow-wrap:break-word}
-+  #view th{word-break:normal;overflow-wrap:normal}
-+  #view th{position:static!important}
-+  #view tr{break-inside:avoid}
-+  #view thead{display:table-header-group}
-+  #view .badge,#view .pill,#view .st{padding:1px 6px;font-size:10px;white-space:nowrap!important}
-+  #view .num,#view td.r,#view th.r{white-space:nowrap!important}
++  html.printing body>*{display:none!important}
++  html.printing body>#printRoot{display:block!important;position:static;background:#fff;color:#000;font-size:11px;line-height:1.35}
++  #printRoot .noprint,#printRoot button,#printRoot .btn,#printRoot canvas{display:none!important}
++  #printRoot .card{box-shadow:none;border:0;padding:0;background:#fff}
++  #printRoot h1{font-size:16px}
++  #printRoot .note{font-size:11px;padding:6px 8px}
++  #printRoot .scroller,#printRoot .all{overflow:visible!important;max-height:none!important;height:auto!important;width:auto!important}
++  #printRoot table{width:100%!important;min-width:0!important;table-layout:auto;font-size:10.5px}
++  #printRoot th,#printRoot td{padding:4px 6px!important;white-space:normal!important;overflow-wrap:break-word}
++  #printRoot th{word-break:normal;overflow-wrap:normal;position:static!important}
++  #printRoot tr{break-inside:avoid}
++  #printRoot thead{display:table-header-group}
++  #printRoot .badge{padding:1px 6px;font-size:10px;white-space:nowrap!important}
++  #printRoot .num,#printRoot td.r,#printRoot th.r{white-space:nowrap!important}
++  #printRoot .panel[data-off]{display:block!important}
++  #printRoot .stack{display:block}
++  #printRoot .stack>*{margin-bottom:10px}
++  #printRoot details{break-inside:avoid}
++  #printRoot .fgrid{display:block}
 +}
+diff -ruN a/tests/test_app.py b/tests/test_app.py
+--- a/tests/test_app.py	2026-12-21 05:24:20.000000000 +0700
++++ b/tests/test_app.py	2026-12-21 11:30:03.000000000 +0700
+@@ -674,3 +674,10 @@
+     rows = client.post("/api/nsfp/push", json={"items": items}, headers=DEMO).get_json()["rows"]
+     assert [x["status"] for x in rows] == ["gagal", "terkirim"] and "422" in rows[0]["pesan"] and sent == [("2", "04002600000000002")]
+ 
++
++
++def test_isi_permintaan_bukan_objek_ditolak_400(client):
++    for ep in ["/api/login", "/api/preview", "/api/pembelian"]:
++        for raw in ['"x"', "5", "[1]"]:
++            r = client.post(ep, data=raw, content_type="application/json")
++            assert r.status_code == 400 and "tidak valid" in r.get_json()["error"], (ep, raw)
 diff -ruN a/tests/test_pembelian.py b/tests/test_pembelian.py
 --- a/tests/test_pembelian.py	2026-12-21 05:24:20.000000000 +0700
 +++ b/tests/test_pembelian.py	2026-12-21 11:18:10.000000000 +0700
