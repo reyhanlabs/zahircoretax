@@ -69,6 +69,16 @@ def test_penarikan_berhenti_bila_melewati_batas_waktu(monkeypatch):
     assert len(calls) == 1 and len(out["rows"]) == 1 and "terlalu lama" in out["notes"][0] and out["pages"] == 1
 
 
+def test_timeout_permintaan_dibatasi_sisa_waktu(monkeypatch):
+    seen = []
+    def fake(url, headers=None, params=None, **kw):
+        seen.append(kw["timeout"]); return Resp({"page_context": {"total_pages": 2}, "results": [invoice(params["page"], "2026-12-05")]})
+    clock = iter([0.0, 0.0, 50.0, 50.0, 50.0]); monkeypatch.setattr(core.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(core.requests, "get", fake); monkeypatch.setattr(core, "PURCHASE_BUDGET", 60)
+    core.fetch_purchases(F, "2026-12-01", "2026-12-31")
+    assert seen == [30, 5]                  # halaman 1: 30 detik; halaman 2 dimulai di detik 50 -> sisa 5 detik
+
+
 def test_error_http_dan_bukan_json(monkeypatch):
     monkeypatch.setattr(core.requests, "get", lambda *a, **k: Resp("nope", 403))
     with pytest.raises(RuntimeError, match="HTTP 403"): core.fetch_purchases(F, "2026-12-01", "2026-12-31")

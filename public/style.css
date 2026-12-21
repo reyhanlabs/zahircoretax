@@ -360,6 +360,7 @@ aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
   #view th{position:static!important}
   #view tr{break-inside:avoid}
   #view thead{display:table-header-group}
+  #view tfoot{display:table-row-group}
   #view .badge,#view .pill,#view .st{padding:1px 6px;font-size:10px;white-space:nowrap!important}
   #view .num,#view td.r,#view th.r{white-space:nowrap!important}
 }

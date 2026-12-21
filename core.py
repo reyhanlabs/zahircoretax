@@ -320,7 +320,7 @@ def fetch_purchases(f, d1, d2):
     rows, skip, page, last, t0, timed_out = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1, time.monotonic(), False
     while page <= min(last, PURCHASE_MAX_PAGES):
         if page > 1 and time.monotonic() - t0 > PURCHASE_BUDGET: timed_out = True; break
-        r = requests.get(root + PURCHASE_PATH, headers=h, timeout=30, allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
+        r = requests.get(root + PURCHASE_PATH, headers=h, timeout=min(30, max(5, 55 - (time.monotonic() - t0))), allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
         if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
         try: data = r.json()
         except ValueError: raise RuntimeError("Respons faktur pembelian bukan JSON.")
