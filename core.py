@@ -364,9 +364,9 @@ RETURN_PATH = "/api/v2/sales_returns"
 
 
 def return_row(x):
-    """Satu retur penjualan dari respons API -> baris ringkas. Nilai positif; di laporan dipakai sebagai pengurang pajak keluaran.
+    """Satu retur (penjualan: customer, pembelian: supplier) dari respons API -> baris ringkas; dipakai sebagai pengurang pajak keluaran / masukan.
     parent_memo = faktur penjualan asal (nomornya sama dengan kolom Referensi di aplikasi)."""
-    cu = x.get("customer") if isinstance(x.get("customer"), dict) else {}
+    cu = x.get("customer") if isinstance(x.get("customer"), dict) else x.get("supplier") if isinstance(x.get("supplier"), dict) else {}
     cur = x.get("currency") if isinstance(x.get("currency"), dict) else {}
     pm = x.get("parent_memo") if isinstance(x.get("parent_memo"), dict) else {}
     return {"id": str(x.get("id") or ""), "nomor": str(x.get("number") or ""), "tanggal": str(x.get("date") or "")[:10],
@@ -380,6 +380,14 @@ def return_row(x):
 def fetch_sales_returns(f, d1, d2):
     """Retur penjualan berstatus approved dalam periode d1..d2 (tanggal retur). Hanya membaca."""
     return fetch_purchases(f, d1, d2, path=RETURN_PATH, row_fn=return_row, label="retur penjualan")
+
+
+RETURN_BELI_PATH = "/api/v2/purchases_returns"
+
+
+def fetch_purchase_returns(f, d1, d2):
+    """Retur pembelian berstatus approved dalam periode d1..d2 (tanggal retur). Hanya membaca."""
+    return fetch_purchases(f, d1, d2, path=RETURN_BELI_PATH, row_fn=return_row, label="retur pembelian")
 
 
 ALL_CUST = "(Semua customer)"

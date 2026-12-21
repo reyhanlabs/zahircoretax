@@ -568,6 +568,21 @@ def retur():
     except requests.RequestException as ex: raise ApiError(f"Server Zahir tidak bisa dihubungi: {type(ex).__name__}", 502)
 
 
+@app.post("/api/retur-pembelian")
+def retur_pembelian():
+    """Retur pembelian dari Zahir (REST API): pengurang pajak masukan pada masa tanggal retur. Hanya membaca."""
+    b = body()
+    d1, d2 = str(b.get("d1") or ""), str(b.get("d2") or "")
+    for d in (d1, d2):
+        try: dt.date.fromisoformat(d)
+        except ValueError: raise ApiError("Tanggal tidak valid.")
+    if d1 > d2: raise ApiError("Tanggal awal melewati tanggal akhir.")
+    if is_demo(b): return jsonify(demo.purchase_returns(d1, d2))
+    try: return jsonify(core.fetch_purchase_returns(conn(b), d1, d2))
+    except RuntimeError as ex: raise ApiError(f"Retur pembelian gagal dibaca: {ex}", 502)
+    except requests.RequestException as ex: raise ApiError(f"Server Zahir tidak bisa dihubungi: {type(ex).__name__}", 502)
+
+
 @app.post("/api/masukan")
 def read_masukan():
     """Baca daftar Faktur Pajak Masukan hasil ekspor Coretax untuk laporan Pajak Masukan. File tidak disimpan."""

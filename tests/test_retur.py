@@ -49,3 +49,38 @@ def test_endpoint_retur_demo(client):
 def test_endpoint_retur_tanggal_tidak_valid(client):
     assert client.post("/api/retur", json={"slug": "a.b", "d1": "x", "d2": "2026-12-31"}, headers=DEMO).status_code == 400
     assert client.post("/api/retur", json={"slug": "a.b", "d1": "2026-12-31", "d2": "2026-12-01"}, headers=DEMO).status_code == 400
+
+
+# ---- retur pembelian: GET /api/v2/purchases_returns (bentuk dari contoh nyata) ----
+def prt(n, date, dpp, ppn=0, asal="PJ000008", asal_tgl="2026-07-16", parent=True):
+    x = {"id": f"prt-{n}", "type": "purchases_returns", "status": "approved", "date": date, "number": f"PRT{n:06d}",
+         "supplier": {"id": "s", "code": "SC0-087", "name": "Adi Hidayat"}, "currency": {"code": "IDR"}, "exchange_rate": 1,
+         "subtotal_before_tax": dpp, "total_tax": ppn, "total_amount": dpp + ppn}
+    if parent:
+        x["parent_memo"] = {"id": "pj-1", "date": asal_tgl, "number": asal, "description": "Purchase Invoice, Adi Hidayat"}
+    return x
+
+
+def test_retur_pembelian_membaca_supplier_dan_faktur_asal():
+    r = core.return_row(prt(5, "2026-12-11", 10000))
+    assert (r["nomor"], r["kode"], r["nama"], r["asal_nomor"], r["asal_tanggal"]) == ("PRT000005", "SC0-087", "Adi Hidayat", "PJ000008", "2026-07-16")
+
+
+def test_retur_pembelian_tanpa_parent_memo_dan_nilai_negatif_tetap_terbaca():
+    r = core.return_row(prt(4, "2026-10-28", -50000000, parent=False))
+    assert r["asal_nomor"] == "" and r["dpp"] == -50000000.0 and r["ppn"] == 0.0
+
+
+def test_fetch_retur_pembelian_memakai_endpoint_purchases_returns(monkeypatch):
+    fake, calls = pages([prt(5, "2026-12-11", 10000), prt(2, "2026-10-05", 50000)])
+    monkeypatch.setattr(core.requests, "get", fake)
+    out = core.fetch_purchase_returns(F, "2026-12-01", "2026-12-31")
+    assert [r["nomor"] for r in out["rows"]] == ["PRT000005"] and out["skipped"]["di_luar_periode"] == 1
+    assert calls and "/api/v2/purchases_returns" in calls[0][0]
+
+
+def test_endpoint_retur_pembelian_demo_dan_tanggal_salah(client):
+    r = client.post("/api/retur-pembelian", headers=DEMO, json={"slug": "contoh.demo", "d1": "2026-12-01", "d2": "2026-12-31"})
+    assert r.status_code == 200 and len(r.get_json()["rows"]) == 2 and r.get_json()["rows"][1]["ppn"] == 0
+    bad = client.post("/api/retur-pembelian", headers=DEMO, json={"slug": "contoh.demo", "d1": "x", "d2": "2026-12-31"})
+    assert bad.status_code == 400

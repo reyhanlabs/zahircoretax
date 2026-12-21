@@ -282,6 +282,7 @@ const GUIDE = [
     <li><b>Pajak Masukan (Lampiran B-2)</b>: impor file Faktur Pajak Masukan dari Coretax.</li>
     <li><b>Pembelian Zahir vs Pajak Masukan Coretax</b>: tarik faktur pembelian yang sudah approved dari Zahir (hanya dibaca), lalu cocokkan dengan file Pajak Masukan. Pencocokan memakai DPP dan PPN yang sama persis. Bila penarikan terlalu lama, aplikasi berhenti dan memberi catatan: persempit periodenya lalu tarik lagi.</li>
     <li><b>Retur Penjualan</b>: tarik retur penjualan approved dari Zahir (hanya dibaca). Nota retur dibuat <b>pembeli</b> di Coretax; Anda menyetujuinya di <b>Retur Pajak Keluaran</b>, dan nilainya masuk SPT Masa PPN A.2 pada masa tanggal retur. Tidak ada XML yang dibuat di sini. Tandai status tiap retur (belum ada nota, dibuat pembeli, disetujui, tidak perlu); yang <b>disetujui</b> mengurangi PPN di Ringkasan SPT.</li>
+    <li><b>Retur Pembelian</b>: tarik retur pembelian approved dari Zahir (hanya dibaca). Untuk retur pembelian, <b>Anda yang membuat nota retur</b> di Coretax (Retur Pajak Masukan), lalu penjual menyetujuinya. Tandai statusnya; yang <b>disetujui penjual</b> mengurangi pajak masukan di Ringkasan SPT. Retur tanpa PPN otomatis dianggap tidak perlu. Belum ada file XML retur pembelian.</li>
     <li><b>Ringkasan SPT Masa PPN (indikatif)</b>: perkiraan pajak keluaran dikurangi pajak masukan. Bukan hasil SPT.</li>
     <li><b>Detail per barang/jasa</b>: total qty, DPP, dan PPN per nama.</li>
     <li><b>Faktur belum siap</b>: daftar yang masih harus dilengkapi.</li>
@@ -298,7 +299,7 @@ const GUIDE = [
     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
   ["kalender", "Kalender pajak dan checklist", "cal", `<ol>
     <li>Buka <b>Kalender Pajak</b>. Bagian atas memuat <b>batas waktu terdekat</b> yang belum selesai: unggah faktur pajak (tanggal 20), setor PPh (15), lapor SPT Masa PPh (20), setor dan lapor PPN (akhir bulan berikutnya).</li>
-    <li>Pilih <b>Masa pajak</b> di checklist. Bila data masa itu sedang ditampilkan di Pilih Transaksi (periode satu bulan), langkah ini dicek otomatis: faktur lengkap, sudah diunduh, sudah bernomor, daftar Coretax diimpor, Pajak Masukan diimpor, retur penjualan disetujui, pembelian dicocokkan.</li>
+    <li>Pilih <b>Masa pajak</b> di checklist. Bila data masa itu sedang ditampilkan di Pilih Transaksi (periode satu bulan), langkah ini dicek otomatis: faktur lengkap, sudah diunduh, sudah bernomor, daftar Coretax diimpor, Pajak Masukan diimpor, retur penjualan dan pembelian diproses, pembelian dicocokkan.</li>
     <li>Langkah yang tidak bisa diketahui aplikasi (periksa ringkasan SPT, setor, dan lapor) ditandai manual: <b>Belum</b>, <b>Selesai</b>, atau <b>Tidak berlaku</b>. Tanda ini tersimpan di browser ini per perusahaan.</li>
     <li>Isi <b>Hari libur</b> (tanggal yyyy-mm-dd) bila ada libur nasional atau cuti bersama. Batas yang jatuh pada Sabtu, Minggu, atau tanggal itu bergeser ke hari kerja berikutnya.</li></ol>
     <ul><li>Ini pengingat, bukan pengganti Coretax. Aplikasi tidak melapor atau menyetor apa pun, dan DJP bisa memberi relaksasi, jadi cek pengumuman DJP untuk tanggal pastinya.</li>
@@ -332,7 +333,7 @@ const GUIDE = [
     <li>Nomor hasil simulasi berawalan <b>SIM-</b>.</li></ul></section>
     <section><h3>Laporan</h3>
     <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Lampiran A-2</b>, rekap per jenis penyerahan/tarif dan per pelanggan, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
-    <li><b>Pajak Masukan (B-2)</b>, <b>Pembelian Zahir vs Pajak Masukan Coretax</b>, <b>Retur Penjualan</b> (pengurang pajak keluaran), dan <b>Ringkasan SPT Masa PPN</b> (indikatif).</li>
+    <li><b>Pajak Masukan (B-2)</b>, <b>Pembelian Zahir vs Pajak Masukan Coretax</b>, <b>Retur Penjualan</b> (pengurang pajak keluaran), <b>Retur Pembelian</b> (pengurang pajak masukan), dan <b>Ringkasan SPT Masa PPN</b> (indikatif).</li>
     <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi, dan bisa mengirimnya ke Zahir.</li>
     <li><b>Rekonsiliasi dengan Coretax</b> dan <b>Rekonsiliasi ERP vs export</b>.</li>
     <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b> (A4 landscape, semua kolom muat).</li></ul></section>
@@ -584,8 +585,8 @@ const VIEWS = {
 
   report: ["Laporan", () => {
     const all = S.data ? S.data.faktur : [];
-    const has = S.report === "history" ? S.history.length > 0 : S.report === "nsfp" ? all.length > 0 || Object.keys(S.nsfp).length > 0 : S.report === "pm" ? pmRows().length > 0 : S.report === "pmz" ? !!(S.pmz && S.pmz.slug === S.slug) : S.report === "retur" ? !!(S.retur && S.retur.slug === S.slug) : all.length > 0;
-    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["masa","Ringkasan per masa pajak"],["a2","Daftar Pajak Keluaran (Lampiran A-2)"],["jenis","Rekap per jenis penyerahan dan tarif"],["cust","Rekap per pelanggan"],["pm","Pajak Masukan (Lampiran B-2, dari Coretax)"],["pmz","Pembelian Zahir vs Pajak Masukan Coretax"],["retur","Retur Penjualan (pengurang Pajak Keluaran)"],["spt","Ringkasan SPT Masa PPN (indikatif)"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["ctx","Rekonsiliasi dengan Coretax"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
+    const has = S.report === "history" ? S.history.length > 0 : S.report === "nsfp" ? all.length > 0 || Object.keys(S.nsfp).length > 0 : S.report === "pm" ? pmRows().length > 0 : S.report === "pmz" ? !!(S.pmz && S.pmz.slug === S.slug) : S.report === "retur" ? !!(S.retur && S.retur.slug === S.slug) : S.report === "returb" ? !!(S.returb && S.returb.slug === S.slug) : all.length > 0;
+    const pickers = `<div class="card row noprint">${field("Laporan", select("report", [["rekap","Rekap PPN Keluaran"],["masa","Ringkasan per masa pajak"],["a2","Daftar Pajak Keluaran (Lampiran A-2)"],["jenis","Rekap per jenis penyerahan dan tarif"],["cust","Rekap per pelanggan"],["pm","Pajak Masukan (Lampiran B-2, dari Coretax)"],["pmz","Pembelian Zahir vs Pajak Masukan Coretax"],["retur","Retur Penjualan (pengurang Pajak Keluaran)"],["returb","Retur Pembelian (pengurang Pajak Masukan)"],["spt","Ringkasan SPT Masa PPN (indikatif)"],["item","Detail per barang/jasa"],["bad","Faktur belum siap"],["history","Riwayat export"],["nsfp","Nomor faktur pajak (Coretax)"],["ctx","Rekonsiliasi dengan Coretax"],["recon","Rekonsiliasi ERP vs export"]], S.report))}
       <button class="btn o" id="csv" ${has ? "" : "disabled"}>Unduh CSV</button><button class="btn" id="print" ${has ? "" : "disabled"}>Cetak / PDF</button></div>`;
     let body;
     if (S.report === "history") body = table([["Waktu"],["Periode"],["Format"],["Faktur","r"],["PPN (Rp)","r"]],
@@ -593,7 +594,8 @@ const VIEWS = {
     else if (S.report === "nsfp") body = nsfpReport(all);
     else if (S.report === "pm") body = pmReport();
     else if (S.report === "pmz") body = pmzReport();
-    else if (S.report === "retur") body = returReport();
+    else if (S.report === "retur") body = returReport("jual");
+    else if (S.report === "returb") body = returReport("beli");
     else if (!S.data) body = `<p class="muted">Tampilkan data di menu Pilih Transaksi dulu.</p>`;
     else if (S.report === "ctx") body = ctxReport(all);
     else if (S.report === "masa") body = masaReport(all);
@@ -775,7 +777,8 @@ function calView() {
     step("Semua faktur sudah bernomor dari Coretax", faktur.every(nsfpOf) && faktur.length > 0, faktur.filter(nsfpOf).length + " dari " + faktur.length, `<button class="btn o s" data-view="report" data-report="nsfp">Nomor faktur pajak</button>`),
     step("Daftar faktur Coretax diimpor untuk rekonsiliasi", S.ctx.length > 0, S.ctx.length ? S.ctx.length + " baris" : "Belum", `<button class="btn o s" data-view="report" data-report="ctx">Rekonsiliasi</button>`),
     step("Pajak Masukan Coretax diimpor", pmRows().some(pmInPeriod), pmRows().filter(pmInPeriod).length + " baris", `<button class="btn o s" data-view="report" data-report="pm">Pajak Masukan</button>`),
-    (() => { const sm = returSum(), ok = returValid() && !sm.wait.n; return step("Retur penjualan sudah disetujui di Coretax (Retur Pajak Keluaran)", ok, !returValid() ? "Belum ditarik" : sm.all.n ? `${sm.setuju.n + sm.na.n} dari ${sm.all.n} diproses` : "Tidak ada retur", `<button class="btn o s" data-view="report" data-report="retur">Retur Penjualan</button>`); })(),
+    (() => { const sm = returSum("jual"), ok = returValid("jual") && !sm.wait.n; return step("Retur penjualan sudah disetujui di Coretax (Retur Pajak Keluaran)", ok, !returValid("jual") ? "Belum ditarik" : sm.all.n ? `${sm.setuju.n + sm.na.n} dari ${sm.all.n} diproses` : "Tidak ada retur", `<button class="btn o s" data-view="report" data-report="retur">Retur Penjualan</button>`); })(),
+    (() => { const sm = returSum("beli"), ok = returValid("beli") && !sm.wait.n; return step("Retur pembelian sudah dibuatkan nota retur di Coretax (Retur Pajak Masukan)", ok, !returValid("beli") ? "Belum ditarik" : sm.all.n ? `${sm.setuju.n + sm.na.n} dari ${sm.all.n} diproses` : "Tidak ada retur", `<button class="btn o s" data-view="report" data-report="returb">Retur Pembelian</button>`); })(),
     step("Pembelian Zahir ditarik dan dicocokkan", !!(S.pmz && S.pmz.slug === S.slug && S.pmz.d1 === S.d1 && S.pmz.d2 === S.d2), S.pmz && S.pmz.slug === S.slug && S.pmz.d1 === S.d1 && S.pmz.d2 === S.d2 ? S.pmz.rows.length + " faktur" : "Belum", `<button class="btn o s" data-view="report" data-report="pmz">Pembelian vs Pajak Masukan</button>`)
   ] : [];
   const autoOk = auto.filter(r => /badge ok/.test(r[1])).length;
@@ -942,54 +945,64 @@ function pmzReport() {
     <div class="muted" style="margin-top:8px">Pencocokan memakai DPP dan PPN yang sama persis, karena daftar faktur pembelian dari Zahir tidak memuat nomor faktur pajak dan NPWP pemasok. Nilai yang dibukukan berbeda dari faktur pajak muncul sebagai "DPP beda", "Hanya di Zahir", atau "Hanya di Coretax". Nilai diambil dalam mata uang dasar (Rupiah).</div>`;
 }
 
-/* ---------- retur penjualan: pengurang pajak keluaran. Nota retur dibuat PEMBELI di Coretax; penjual hanya menyetujui di Retur Pajak Keluaran ---------- */
-const RETUR_ST = [["", "Belum ada nota retur"], ["dibuat", "Nota retur dibuat pembeli"], ["setuju", "Disetujui di Coretax"], ["na", "Tidak perlu"]];
-const returStore = () => store.get(S.slug + "_retur", {});
-const returState = id => returStore()[id] || "";
-const returValid = () => !!(S.retur && S.retur.slug === S.slug && S.retur.d1 === S.d1 && S.retur.d2 === S.d2);
-// ringkasan retur periode ini: yang sudah disetujui (mengurangi pajak keluaran), yang masih menunggu, dan yang tidak perlu
-function returSum() {
-  const rows = returValid() ? S.retur.rows : [], by = k => rows.filter(r => (returState(r.id) || "") === k);
+/* ---------- retur: jual = pengurang pajak keluaran, beli = pengurang pajak masukan.
+   Nota retur dibuat PEMBELI di Coretax (Retur Pajak Masukan); penjual menyetujuinya di Retur Pajak Keluaran. ---------- */
+const RET = {
+  jual: {st: "retur", store: "_retur", report: "retur", btn: "returLoad", path: "/api/retur", judul: "Retur Penjualan (pengurang Pajak Keluaran)", kata: "penjualan", pihak: "Pelanggan",
+    opsi: [["", "Belum ada nota retur"], ["dibuat", "Nota retur dibuat pembeli"], ["setuju", "Disetujui di Coretax"], ["na", "Tidak perlu"]], ok: "Disetujui di Coretax"},
+  beli: {st: "returb", store: "_returb", report: "returb", btn: "returbLoad", path: "/api/retur-pembelian", judul: "Retur Pembelian (pengurang Pajak Masukan)", kata: "pembelian", pihak: "Pemasok",
+    opsi: [["", "Belum dibuat di Coretax"], ["dibuat", "Nota retur dibuat, menunggu penjual"], ["setuju", "Disetujui penjual di Coretax"], ["na", "Tidak perlu"]], ok: "Disetujui penjual di Coretax"}
+};
+const returStore = k => store.get(S.slug + RET[k].store, {});
+// retur tanpa PPN tidak butuh nota retur: dianggap "Tidak perlu" kecuali Anda memilih lain
+const returState = (k, r) => returStore(k)[r.id] || (r.ppn === 0 ? "na" : "");
+const returValid = k => { const z = S[RET[k].st]; return !!(z && z.slug === S.slug && z.d1 === S.d1 && z.d2 === S.d2); };
+// ringkasan retur periode ini: yang sudah disetujui (mengurangi pajak), yang masih menunggu, dan yang tidak perlu
+function returSum(k) {
+  const rows = returValid(k) ? S[RET[k].st].rows : [], by = v => rows.filter(r => returState(k, r) === v);
   const total = rs => ({n: rs.length, dpp: rs.reduce((a, r) => a + r.dpp, 0), ppn: rs.reduce((a, r) => a + r.ppn, 0)});
-  const wait = rows.filter(r => !["setuju", "na"].includes(returState(r.id)));
-  return {rows, setuju: total(by("setuju")), wait: total(wait), na: total(by("na")), all: total(rows)};
+  const wait = rows.filter(r => !["setuju", "na"].includes(returState(k, r)));
+  return {rows, setuju: total(by("setuju")), wait: total(wait), na: total(by("na")), all: total(rows), neg: rows.filter(r => r.dpp < 0 || r.ppn < 0).length};
 }
 const returNsfp = r => { const v = S.nsfp[String(r.asal_nomor || "").trim().toLowerCase()]; return v && v.nsfp ? v.nsfp : ""; };
 
-function returReport() {
-  const z = S.retur && S.retur.slug === S.slug ? S.retur : null;
-  const intro = `${taxHead("Retur Penjualan (pengurang Pajak Keluaran)")}
-    <p>Retur penjualan approved dari Zahir (hanya dibaca). Di Coretax, <b>nota retur dibuat oleh pembeli</b>. Anda sebagai penjual menerima notifikasi lalu <b>menyetujui atau menolaknya di menu Retur Pajak Keluaran</b>. Setelah disetujui, nilainya otomatis masuk SPT Masa PPN A.2 pada <b>masa tanggal retur</b>. Tidak ada file XML yang perlu Anda buat. Gunakan daftar ini untuk menagih nota retur ke pembeli dan memastikan angkanya sama dengan Coretax.</p>
-    <div class="row noprint"><button class="btn b" id="returLoad">${z ? "Tarik ulang dari Zahir" : "Tarik retur penjualan dari Zahir"}</button></div>`;
+function returReport(k) {
+  const c = RET[k], beli = k === "beli", z = S[c.st] && S[c.st].slug === S.slug ? S[c.st] : null;
+  const intro = `${taxHead(c.judul)}
+    ${beli
+      ? `<p>Retur pembelian approved dari Zahir (hanya dibaca). Di Coretax, <b>Andalah yang membuat nota retur</b> (menu Retur Pajak Masukan) atas faktur pajak masukan yang sudah dikreditkan, lalu <b>penjual menyetujuinya</b>. Setelah disetujui, pajak masukan pada masa tanggal retur berkurang (SPT Masa PPN B.2/B.3). Gunakan daftar ini untuk memastikan setiap retur ber-PPN sudah dibuatkan nota retur. Aplikasi ini belum membuat file XML retur pembelian.</p>`
+      : `<p>Retur penjualan approved dari Zahir (hanya dibaca). Di Coretax, <b>nota retur dibuat oleh pembeli</b>. Anda sebagai penjual menerima notifikasi lalu <b>menyetujui atau menolaknya di menu Retur Pajak Keluaran</b>. Setelah disetujui, nilainya otomatis masuk SPT Masa PPN A.2 pada <b>masa tanggal retur</b>. Tidak ada file XML yang perlu Anda buat. Gunakan daftar ini untuk menagih nota retur ke pembeli dan memastikan angkanya sama dengan Coretax.</p>`}
+    <div class="row noprint"><button class="btn b" id="${c.btn}">${z ? "Tarik ulang dari Zahir" : `Tarik retur ${c.kata} dari Zahir`}</button></div>`;
   if (!z) return intro + `<p class="muted">Belum ada data retur.</p>`;
-  const sm = returSum(), stale = z.d1 !== S.d1 || z.d2 !== S.d2;
+  const sm = returSum(k), stale = z.d1 !== S.d1 || z.d2 !== S.d2;
   const rows = sm.rows.map(r => {
-    const ns = returNsfp(r), cur = returState(r.id);
+    const ns = returNsfp(r), cur = returState(k, r);
     return [esc(dmyd(r.tanggal)), nw(esc(r.nomor)), esc(r.nama), esc(r.asal_nomor || "-") + (r.asal_tanggal ? `<div class="muted">${esc(dmyd(r.asal_tanggal))}</div>` : ""),
-      ns ? nw(esc(ns)) : badge("info", "Belum ada nomor"), money(r.dpp), money(r.ppn),
-      `<select data-retur="${esc(r.id)}" aria-label="Status nota retur ${esc(r.nomor)}">${options(RETUR_ST, cur)}</select>`];
+      ...(beli ? [] : [ns ? nw(esc(ns)) : badge("info", "Belum ada nomor")]), money(r.dpp), money(r.ppn),
+      `<select data-retur="${k}" data-rid="${esc(r.id)}" aria-label="Status nota retur ${esc(r.nomor)}">${options(c.opsi, cur)}</select>`];
   });
+  const head = [["Tgl retur"], ["No. retur"], [c.pihak], ["Faktur asal"], ...(beli ? [] : [["No. faktur pajak asal"]]), ["DPP", "r"], ["PPN", "r"], ["Status nota retur"]];
   return `${intro}
     ${stale ? `<div class="note issues" style="margin-top:8px">Data ditarik untuk periode ${dmy(z.d1)} s/d ${dmy(z.d2)}, berbeda dengan periode sekarang. Klik <b>Tarik ulang</b>.</div>` : ""}
     <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${badge("info", sm.all.n + " retur, PPN Rp " + money(sm.all.ppn))} ${badge("ok", sm.setuju.n + " disetujui (PPN Rp " + money(sm.setuju.ppn) + ")")} ${badge(sm.wait.n ? "bad" : "ok", sm.wait.n + " belum disetujui (PPN Rp " + money(sm.wait.ppn) + ")")}${sm.na.n ? " " + badge("info", sm.na.n + " tidak perlu") : ""}</div>
-    ${sm.rows.length ? `<div class="scroller">${table([["Tgl retur"],["No. retur"],["Pelanggan"],["Faktur asal"],["No. faktur pajak asal"],["DPP","r"],["PPN","r"],["Status nota retur"]], rows,
-      ["Jumlah", "", "", "", "", money(sm.all.dpp), money(sm.all.ppn), ""])}</div>` : `<p class="muted" style="margin-top:8px">Tidak ada retur penjualan approved pada periode ini.</p>`}
-    <div class="muted" style="margin-top:8px">Hanya retur yang berstatus <b>Disetujui di Coretax</b> yang dihitung sebagai pengurang di Ringkasan SPT, sesuai cara Coretax memasukkannya ke A.2. Tandai <b>Tidak perlu</b> untuk retur atas penjualan yang memang tanpa faktur pajak. ${z.skipped.belum_approved ? `${z.skipped.belum_approved} retur belum approved dilewati. ` : ""}${z.skipped.di_luar_periode ? `${z.skipped.di_luar_periode} retur di luar periode tidak ditampilkan. ` : ""}Masa pajak mengikuti <b>tanggal retur</b>, bukan tanggal faktur asal, jadi faktur asal bisa berasal dari bulan sebelumnya. Nomor faktur pajak asal diambil dari file Coretax yang sudah diimpor di <b>Nomor faktur pajak</b>. Tanda status tersimpan di browser ini per perusahaan.</div>
-    ${z.diag ? `<div class="muted">Diagnosa tarikan: dibaca ${money(z.diag.dibaca)} retur${z.diag.total_server != null ? ` dari ${money(z.diag.total_server)} menurut server` : ""}; status: ${Object.entries(z.diag.status).map(([k, n]) => esc(k) + " " + money(n)).join(", ") || "-"}.</div>` : ""}
+    ${sm.neg ? `<div class="note issues" style="margin-top:8px">${sm.neg} retur bernilai negatif di Zahir. Periksa dokumennya, karena retur biasanya bernilai positif.</div>` : ""}
+    ${sm.rows.length ? `<div class="scroller">${table(head, rows, ["Jumlah", ...head.slice(1, -3).map(() => ""), money(sm.all.dpp), money(sm.all.ppn), ""])}</div>` : `<p class="muted" style="margin-top:8px">Tidak ada retur ${c.kata} approved pada periode ini.</p>`}
+    <div class="muted" style="margin-top:8px">Hanya retur yang berstatus <b>${c.ok}</b> yang dihitung sebagai pengurang ${beli ? "pajak masukan" : "pajak keluaran"} di Ringkasan SPT. Retur tanpa PPN otomatis dianggap <b>Tidak perlu</b> (bisa diubah). ${z.skipped.belum_approved ? `${z.skipped.belum_approved} retur belum approved dilewati. ` : ""}${z.skipped.di_luar_periode ? `${z.skipped.di_luar_periode} retur di luar periode tidak ditampilkan. ` : ""}Masa pajak mengikuti <b>tanggal retur</b>, bukan tanggal faktur asal, jadi faktur asal bisa berasal dari bulan sebelumnya. ${beli ? "" : "Nomor faktur pajak asal diambil dari file Coretax yang sudah diimpor di <b>Nomor faktur pajak</b>. "}Tanda status tersimpan di browser ini per perusahaan.</div>
+    ${z.diag ? `<div class="muted">Diagnosa tarikan: dibaca ${money(z.diag.dibaca)} retur${z.diag.total_server != null ? ` dari ${money(z.diag.total_server)} menurut server` : ""}; status: ${Object.entries(z.diag.status).map(([x, n]) => esc(x) + " " + money(n)).join(", ") || "-"}.</div>` : ""}
     ${z.notes.length ? `<div class="note issues" style="margin-top:8px">${z.notes.map(esc).join("<br>")}</div>` : ""}`;
 }
 
-async function returLoad() {
-  const r = await api("/api/retur", {server:S.server, slug:S.slug, d1:S.d1, d2:S.d2});
-  S.retur = {slug:S.slug, d1:S.d1, d2:S.d2, ...r}; go("report");
-  toast(`${r.rows.length} retur penjualan approved ditarik dari Zahir.${r.notes.length ? " " + r.notes.join(" ") : ""}`, r.notes.length > 0);
+async function returLoad(k) {
+  const c = RET[k], r = await api(c.path, {server:S.server, slug:S.slug, d1:S.d1, d2:S.d2});
+  S[c.st] = {slug:S.slug, d1:S.d1, d2:S.d2, ...r}; go("report");
+  toast(`${r.rows.length} retur ${c.kata} approved ditarik dari Zahir.${r.notes.length ? " " + r.notes.join(" ") : ""}`, r.notes.length > 0);
 }
 
 function sptReport(all) {
   const done = all.filter(nsfpOf), todo = all.filter(f => !nsfpOf(f)), pm = pmRows(), live = pm.filter(r => !r[8] && pmInPeriod(r));
   const g = new Map([...GROUPS.map(([k]) => k), "Kode transaksi lainnya"].map(k => [k, {n:0, dpp:0, other:0, ppn:0}]));
   for (const f of done) { const x = g.get(groupOf(f["Kode Transaksi"])); x.n++; x.dpp += f.dpp; x.other += f.other; x.ppn += f.ppn; }
-  const rt = returSum(), pk = g.get(GROUPS[0][0]).ppn, pmTotal = live.reduce((a, r) => a + r[5], 0), net = pk - rt.setuju.ppn - pmTotal;
+  const rt = returSum("jual"), rb = returSum("beli"), pk = g.get(GROUPS[0][0]).ppn, pmTotal = live.reduce((a, r) => a + r[5], 0), pmNet = pmTotal - rb.setuju.ppn, net = pk - rt.setuju.ppn - pmNet;
   const diff = ctxCompare(all).out.filter(o => o.kind === "diff").length;
   const check = (ok, text, detail) => [ok ? badge("ok", "Sesuai") : badge("bad", "Perlu dicek"), esc(text), esc(detail)];
   return `${taxHead("Ringkasan SPT Masa PPN (indikatif)")}
@@ -1002,6 +1015,7 @@ function sptReport(all) {
       ["Pajak keluaran yang harus dipungut sendiri", money(pk)],
       ...(rt.setuju.n ? [[`Dikurangi: retur penjualan yang sudah disetujui di Coretax (${rt.setuju.n} retur, masuk A.2)`, "(" + money(rt.setuju.ppn) + ")"]] : []),
       [pm.length ? "Pajak masukan tercatat di Coretax (belum diperiksa syarat kreditnya)" : "Pajak masukan (belum ada file, lihat Laporan → Pajak Masukan)", money(pmTotal)],
+      ...(rb.setuju.n ? [[`Dikurangi: retur pembelian yang sudah disetujui penjual di Coretax (${rb.setuju.n} retur, B.2/B.3)`, "(" + money(rb.setuju.ppn) + ")"]] : []),
       [`<b>PPN ${net >= 0 ? "kurang bayar" : "lebih bayar"} (indikatif)</b>`, `<b>${money(Math.abs(net))}</b>`]])}
     <h2 style="margin-top:16px">III. Yang perlu dicek sebelum lapor</h2>
     ${table([["Status"],["Pemeriksaan"],["Keterangan"]], [
@@ -1009,9 +1023,10 @@ function sptReport(all) {
       check(!all.some(f => f.issues.length), "Faktur lengkap", `${all.filter(f => f.issues.length).length} faktur masih perlu dilengkapi`),
       check(!diff && S.ctx.length > 0, "Nilai PPN sama dengan Coretax", S.ctx.length ? `${diff} faktur nilai PPN-nya beda` : "File Faktur Keluaran dari Coretax belum diimpor"),
       check(pm.length > 0 && !live.some(r => !r[9] || !r[1]), "Pajak masukan terbaca lengkap", pm.length ? `${live.filter(r => !r[9] || !r[1]).length} faktur masukan nomor/tanggalnya tidak terbaca` : "File Pajak Masukan belum diimpor"),
-      check(returValid() && !rt.wait.n, "Retur penjualan sudah disetujui di Coretax", !returValid() ? "Retur belum ditarik (Laporan → Retur Penjualan)" : rt.wait.n ? `${rt.wait.n} retur belum disetujui (PPN Rp ${money(rt.wait.ppn)}) belum mengurangi angka di atas` : rt.all.n ? "Semua retur sudah diproses" : "Tidak ada retur penjualan pada periode ini"),
+      check(returValid("jual") && !rt.wait.n, "Retur penjualan sudah disetujui di Coretax", !returValid("jual") ? "Retur belum ditarik (Laporan → Retur Penjualan)" : rt.wait.n ? `${rt.wait.n} retur belum disetujui (PPN Rp ${money(rt.wait.ppn)}) belum mengurangi angka di atas` : rt.all.n ? "Semua retur sudah diproses" : "Tidak ada retur penjualan pada periode ini"),
+      check(returValid("beli") && !rb.wait.n, "Retur pembelian sudah dibuat nota returnya di Coretax", !returValid("beli") ? "Retur belum ditarik (Laporan → Retur Pembelian)" : rb.wait.n ? `${rb.wait.n} retur belum disetujui penjual (PPN Rp ${money(rb.wait.ppn)}) belum mengurangi pajak masukan` : rb.all.n ? "Semua retur sudah diproses" : "Tidak ada retur pembelian pada periode ini"),
       ...pmzChecks(check)])}
-    <div class="note" style="margin-top:12px"><b>Bukan hasil SPT.</b> Angka ini hanya membantu memeriksa. Belum termasuk: pajak masukan lain (impor, pemanfaatan JKP/BKP tidak berwujud dari luar daerah pabean), pembayaran kembali pajak masukan, PPN disetor di muka, kompensasi lebih bayar masa lalu, dan retur pembelian (retur penjualan hanya dihitung yang Anda tandai disetujui). Pelaporan dan penghitungan akhir dilakukan di Coretax.</div>`;
+    <div class="note" style="margin-top:12px"><b>Bukan hasil SPT.</b> Angka ini hanya membantu memeriksa. Belum termasuk: pajak masukan lain (impor, pemanfaatan JKP/BKP tidak berwujud dari luar daerah pabean), pembayaran kembali pajak masukan, PPN disetor di muka, kompensasi lebih bayar masa lalu, dan koreksi lain. Retur penjualan dan retur pembelian hanya dihitung yang Anda tandai disetujui. Pelaporan dan penghitungan akhir dilakukan di Coretax.</div>`;
 }
 
 // Rekonsiliasi: faktur di Zahir dibandingkan dengan daftar Faktur Keluaran hasil ekspor Coretax (kolom Referensi sebagai kunci)
@@ -1380,7 +1395,8 @@ document.addEventListener("click", async e => {
     return run(b, nsfpSend);
   }
   if (b.id === "pmzLoad") return run(b, pmzLoad);
-  if (b.id === "returLoad") return run(b, returLoad);
+  if (b.id === "returLoad") return run(b, () => returLoad("jual"));
+  if (b.id === "returbLoad") return run(b, () => returLoad("beli"));
   if (b.id === "pmClear") {
     if (!await ask("Hapus data Pajak Masukan?", "Data yang tersimpan di browser ini dihapus. Data di Coretax tidak berubah.", "Hapus", true)) return;
     S.pm = {slug:S.slug, rows:[]}; store.set(S.slug + "_pm", []); return go("report");
@@ -1404,7 +1420,7 @@ document.addEventListener("change", e => {
   if (t.id === "all") { document.querySelectorAll("[data-sel]").forEach(c => t.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); S.xml = null; return go("data"); }
   if (t.dataset.sim) { t.checked ? S.sim.pick.add(t.dataset.sim) : S.sim.pick.delete(t.dataset.sim); return go("sim"); }
   if (t.id === "pmzFilter") { S.pmzFilter = t.value; return go("report"); }
-  if (t.dataset.retur) { const all = returStore(); if (t.value) all[t.dataset.retur] = t.value; else delete all[t.dataset.retur]; store.set(S.slug + "_retur", all); return go("report"); }
+  if (t.dataset.retur) { const k = t.dataset.retur, all = returStore(k); all[t.dataset.rid] = t.value; store.set(S.slug + RET[k].store, all); return go("report"); }
   if (t.id === "simAll") { S.sim.pick = new Set(t.checked ? S.sim.invoices.map(i => i.id) : []); return go("sim"); }
   if (t.id === "simFile") {
     const file = t.files[0];

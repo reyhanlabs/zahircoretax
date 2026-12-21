@@ -76,6 +76,22 @@ def returns(d1, d2):
                      "tanggal_awal": f"{month}-02", "tanggal_akhir": f"{month}-28"}}
 
 
+_PURCHASE_RETURNS = [(6, "PT Sumber Bahan", 250000, 27500), (19, "CV Logam Jaya", 80000, 0)]
+
+
+def purchase_returns(d1, d2):
+    """Retur pembelian demo: satu ber-PPN dan satu tanpa PPN (otomatis 'Tidak perlu')."""
+    month = d1[:7]
+    rows = [{"id": f"demo-prt-{i}", "nomor": f"PRT{i:06d}", "tanggal": f"{month}-{day:02d}", "kode": "VNDR", "nama": nama, "status": "approved",
+             "mata_uang": "IDR", "kurs": 1.0, "dpp": float(dpp), "ppn": float(ppn), "total": float(dpp + ppn),
+             "asal_id": f"demo-pasal-{i}", "asal_nomor": f"PJ{i:06d}", "asal_tanggal": f"{month}-{max(1, day - 4):02d}", "asal_ket": "Purchase Invoice"}
+            for i, (day, nama, dpp, ppn) in enumerate(_PURCHASE_RETURNS, 1)]
+    rows = [r for r in rows if d1 <= r["tanggal"] <= d2]
+    return {"rows": rows, "skipped": {"belum_approved": 0, "di_luar_periode": 0}, "notes": [], "pages": 1,
+            "diag": {"dibaca": len(rows), "per_halaman": len(rows), "total_server": len(rows), "status": {"approved": len(rows)},
+                     "tanggal_awal": f"{month}-02", "tanggal_akhir": f"{month}-28"}}
+
+
 def purchases(d1, d2):
     month = d1[:7]
     rows = [{"id": f"demo-pj-{i}", "nomor": f"PJ{i:06d}", "tanggal": f"{month}-{day:02d}", "kode": "VNDR", "nama": nama, "status": "approved",

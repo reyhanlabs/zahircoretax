@@ -2,6 +2,11 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.8.0", date: "2026-12-21", items: [
+    "Laporan baru: Retur Pembelian. Menarik retur pembelian approved dari Zahir (REST API purchases_returns, hanya dibaca) dengan faktur asal dan status nota retur per retur.",
+    "Ringkasan SPT mengurangi pajak masukan dengan retur pembelian yang disetujui penjual di Coretax, dan memeriksa retur yang belum diproses. Kalender Pajak ikut memeriksa langkah ini.",
+    "Retur tanpa PPN otomatis berstatus Tidak perlu. Retur bernilai negatif di Zahir diberi peringatan.",
+    "Belum ada XML retur pembelian: menunggu contoh Retur Faktur Masukan dari Coretax."]},
   {v: "1.7.0", date: "2026-12-21", items: [
     "Laporan baru: Retur Penjualan. Menarik retur penjualan approved dari Zahir (REST API sales_returns, hanya dibaca) lengkap dengan faktur asal dan nomor faktur pajaknya, untuk memantau nota retur dari pembeli dan persetujuan di Retur Pajak Keluaran.",
     "Ringkasan SPT mengurangi PPN keluaran dengan retur yang ditandai disetujui di Coretax, dan memeriksa retur yang belum diproses. Kalender Pajak ikut memeriksa langkah retur.",
