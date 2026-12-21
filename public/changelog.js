@@ -2,6 +2,11 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.5.0", date: "2026-12-21", items: [
+    "Laporan baru: Pembelian Zahir vs Pajak Masukan Coretax. Faktur pembelian approved ditarik dari Zahir (hanya dibaca) dan dicocokkan dengan file Pajak Masukan.",
+    "Penarikan faktur pembelian kini berhenti sebelum batas waktu server dan memberi catatan, tidak lagi gagal tanpa hasil pada data yang banyak.",
+    "Cetak laporan diperbaiki: kertas A4 landscape dengan huruf lebih kecil, sehingga tabel lebar (misalnya Lampiran A-2) tidak lagi kebesaran dan kepotong di sisi kanan.",
+    "Panduan dilengkapi: semua laporan, Pembelian vs Pajak Masukan, Kirim nomor ke Zahir, dan tips cetak."]},
   {v: "1.4.0", date: "2026-12-20", items: [
     "Laporan → NSFP: tombol Kirim nomor ke Zahir. Nomor diperiksa dulu (17 digit, tidak ganda), ditampilkan sebagai preview, lalu dikirim per faktur setelah dikonfirmasi; hasilnya bisa diunduh (CSV).",
     "Pengiriman ke Zahir masih nonaktif sampai server diatur (ZAHIR_NSFP_FIELD)."]},

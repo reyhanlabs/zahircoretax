@@ -278,17 +278,22 @@ const GUIDE = [
   ["laporan", "4. Laporan", "report", `<ul>
     <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
     <li><b>Ringkasan per masa pajak</b>: total per kode transaksi, kesiapan faktur, dan batas lapor SPT Masa PPN.</li>
+    <li><b>Daftar Pajak Keluaran (Lampiran A-2)</b>, <b>Rekap per jenis penyerahan dan tarif</b>, dan <b>Rekap per pelanggan</b>: bahan memeriksa angka sebelum mengisi SPT.</li>
+    <li><b>Pajak Masukan (Lampiran B-2)</b>: impor file Faktur Pajak Masukan dari Coretax.</li>
+    <li><b>Pembelian Zahir vs Pajak Masukan Coretax</b>: tarik faktur pembelian yang sudah approved dari Zahir (hanya dibaca), lalu cocokkan dengan file Pajak Masukan. Pencocokan memakai DPP dan PPN yang sama persis. Bila penarikan terlalu lama, aplikasi berhenti dan memberi catatan: persempit periodenya lalu tarik lagi.</li>
+    <li><b>Ringkasan SPT Masa PPN (indikatif)</b>: perkiraan pajak keluaran dikurangi pajak masukan. Bukan hasil SPT.</li>
     <li><b>Detail per barang/jasa</b>: total qty, DPP, dan PPN per nama.</li>
     <li><b>Faktur belum siap</b>: daftar yang masih harus dilengkapi.</li>
     <li><b>Riwayat export</b>: semua unduhan dari browser ini.</li>
     <li><b>Rekonsiliasi dengan Coretax</b>: pilih file ekspor Faktur Pajak Keluaran dari Coretax, lalu lihat faktur yang belum ada di Coretax, nilai PPN yang beda, dan yang belum bernomor.</li>
     <li><b>Rekonsiliasi ERP vs export</b>: selisih PPN sekarang dengan saat diunduh.</li></ul>
-    <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>`],
+    <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>. Laporan dicetak pada kertas A4 <b>landscape</b> dengan huruf yang lebih kecil supaya semua kolom muat. Di jendela cetak browser, biarkan skala <b>Default</b> atau <b>Sesuaikan</b> (Fit to page), dan pilih margin Default.</p>`],
   ["nsfp", "5. Ambil nomor faktur pajak", "report", `<ol>
     <li>Di Coretax, ekspor daftar <b>Faktur Pajak Keluaran</b> ke Excel atau CSV.</li>
     <li>Buka <b>Laporan</b>, pilih <b>Nomor faktur pajak (Coretax)</b>, lalu pilih file itu.</li>
     <li>Bila kolom tidak dikenali, pilih kolom <b>Referensi</b> dan <b>Nomor Faktur Pajak</b>.</li></ol>
-    <ul><li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
+    <ul><li>Tombol <b>Kirim nomor ke Zahir</b> memeriksa nomor dulu (17 digit, tidak ganda), menampilkan preview, lalu menulis nomor ke faktur penjualan di Zahir setelah Anda konfirmasi. Fitur ini baru aktif setelah administrator mengatur server (ZAHIR_NSFP_FIELD).</li>
+    <li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
   ["fitur", "Daftar fitur per menu", "", `<p>Ringkasan semua menu dan fungsi di aplikasi ini.</p>
     <div class="fgrid"><section><h3>Halaman login</h3>
@@ -318,10 +323,11 @@ const GUIDE = [
     <li>Memeriksa file terhadap aturan format XML dan kelengkapan data. Keabsahan NPWP/NIK hanya bisa diperiksa DJP.</li>
     <li>Nomor hasil simulasi berawalan <b>SIM-</b>.</li></ul></section>
     <section><h3>Laporan</h3>
-    <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
-    <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi.</li>
+    <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Lampiran A-2</b>, rekap per jenis penyerahan/tarif dan per pelanggan, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
+    <li><b>Pajak Masukan (B-2)</b>, <b>Pembelian Zahir vs Pajak Masukan Coretax</b>, dan <b>Ringkasan SPT Masa PPN</b> (indikatif).</li>
+    <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi, dan bisa mengirimnya ke Zahir.</li>
     <li><b>Rekonsiliasi dengan Coretax</b> dan <b>Rekonsiliasi ERP vs export</b>.</li>
-    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</li></ul></section>
+    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b> (A4 landscape, semua kolom muat).</li></ul></section>
     <section><h3>Default &amp; Mapping</h3>
     <ul><li><b>Nilai default</b>: NPWP dan TKU penjual, kode transaksi/barang/jasa, tarif PPN, cara hitung diskon, deskripsi baris, baris tanpa PPN, harga termasuk PPN, maksimal faktur per file XML.</li>
     <li><b>Mapping satuan</b>: satuan Zahir ke kode satuan Coretax.</li>

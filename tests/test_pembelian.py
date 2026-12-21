@@ -62,6 +62,13 @@ def test_batas_halaman_diberi_catatan(monkeypatch):
     assert len(calls) == 3 and len(out["rows"]) == 3 and out["notes"]
 
 
+def test_penarikan_berhenti_bila_melewati_batas_waktu(monkeypatch):
+    fake, calls = pages(*[[invoice(i, "2026-12-05")] for i in range(1, 6)], total=5)
+    monkeypatch.setattr(core.requests, "get", fake); monkeypatch.setattr(core, "PURCHASE_BUDGET", -1)
+    out = core.fetch_purchases(F, "2026-12-01", "2026-12-31")
+    assert len(calls) == 1 and len(out["rows"]) == 1 and "terlalu lama" in out["notes"][0] and out["pages"] == 1
+
+
 def test_error_http_dan_bukan_json(monkeypatch):
     monkeypatch.setattr(core.requests, "get", lambda *a, **k: Resp("nope", 403))
     with pytest.raises(RuntimeError, match="HTTP 403"): core.fetch_purchases(F, "2026-12-01", "2026-12-31")

@@ -344,3 +344,22 @@ aside .ver:hover,aside .ver:focus-visible{background:var(--side2);color:#fff}
 @media (max-width:900px){.steps2{grid-template-columns:1fr}}
 .savebar[data-off]{display:none}
 .filepick{flex-wrap:wrap}.fname{font-size:13px;word-break:break-all}
+
+/* Cetak laporan: kertas A4 landscape, huruf lebih kecil, tabel muat selebar kertas (tidak kepotong) */
+@page rep{size:A4 landscape;margin:10mm}
+@page{margin:10mm}
+@media print{
+  .report-view{page:rep}
+  body,#view{font-size:11px;line-height:1.35}
+  #view h1{font-size:16px}
+  #view .note{font-size:11px;padding:6px 8px}
+  #view .scroller,#view .all{overflow:visible!important;max-height:none!important;width:auto!important}
+  #view table{width:100%!important;min-width:0!important;table-layout:auto;font-size:10.5px}
+  #view th,#view td{padding:4px 6px!important;white-space:normal!important;overflow-wrap:break-word}
+  #view th{word-break:normal;overflow-wrap:normal}
+  #view th{position:static!important}
+  #view tr{break-inside:avoid}
+  #view thead{display:table-header-group}
+  #view .badge,#view .pill,#view .st{padding:1px 6px;font-size:10px;white-space:nowrap!important}
+  #view .num,#view td.r,#view th.r{white-space:nowrap!important}
+}

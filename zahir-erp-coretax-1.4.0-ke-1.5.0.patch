@@ -1,0 +1,154 @@
+diff -ruN a/core.py b/core.py
+--- a/core.py	2026-12-21 05:24:20.000000000 +0700
++++ b/core.py	2026-12-21 08:27:58.000000000 +0700
+@@ -1,6 +1,6 @@
+ """Logika inti Faktur Pajak Keluaran dari Zahir (zsql). Diturunkan dari CoreBridge; tidak bergantung pada tampilan."""
+ from concurrent.futures import ThreadPoolExecutor
+-import io, os, re, json, base64, datetime as dt
++import io, os, re, json, base64, time, datetime as dt
+ from html.parser import HTMLParser
+ from collections import defaultdict
+ from xml.etree import ElementTree as ET
+@@ -293,6 +293,7 @@
+ PURCHASE_PATH = "/api/v2/purchases_invoices"
+ PURCHASE_PER_PAGE = 100
+ PURCHASE_MAX_PAGES = 60                       # batas pengaman: 6.000 faktur per tarikan
++PURCHASE_BUDGET = 45                          # detik; function Vercel dibatasi 60 detik, jadi berhenti sebelum itu
+ 
+ 
+ def _amount(v):
+@@ -316,8 +317,9 @@
+     karena nama parameter filter tanggal di API belum dipastikan; halaman dibaca sampai habis (maksimal PURCHASE_MAX_PAGES)."""
+     root = f"{f['protocol'].lower()}://{f['server']}"
+     h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"], "Accept": "application/json"}
+-    rows, skip, page, last = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1
++    rows, skip, page, last, t0, timed_out = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1, time.monotonic(), False
+     while page <= min(last, PURCHASE_MAX_PAGES):
++        if page > 1 and time.monotonic() - t0 > PURCHASE_BUDGET: timed_out = True; break
+         r = requests.get(root + PURCHASE_PATH, headers=h, timeout=30, allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
+         if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
+         try: data = r.json()
+@@ -335,8 +337,9 @@
+         if not items: break
+         page += 1
+     notes = [f"Hanya {PURCHASE_MAX_PAGES * PURCHASE_PER_PAGE} faktur pembelian pertama yang dibaca; sisanya tidak ikut. Persempit data di Zahir atau hubungi pengembang."] if last > PURCHASE_MAX_PAGES else []
++    if timed_out: notes.append(f"Penarikan dihentikan setelah {page - 1} dari {last} halaman karena terlalu lama. Faktur sisanya tidak ikut: persempit periodenya lalu tarik lagi.")
+     rows.sort(key=lambda r: (r["tanggal"], r["nomor"]))
+-    return {"rows": rows, "skipped": skip, "notes": notes, "pages": min(last, PURCHASE_MAX_PAGES)}
++    return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES)}
+ 
+ 
+ ALL_CUST = "(Semua customer)"
+diff -ruN a/public/app.js b/public/app.js
+--- a/public/app.js	2026-12-21 05:24:20.000000000 +0700
++++ b/public/app.js	2026-12-21 08:27:58.000000000 +0700
+@@ -278,17 +278,22 @@
+   ["laporan", "4. Laporan", "report", `<ul>
+     <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
+     <li><b>Ringkasan per masa pajak</b>: total per kode transaksi, kesiapan faktur, dan batas lapor SPT Masa PPN.</li>
++    <li><b>Daftar Pajak Keluaran (Lampiran A-2)</b>, <b>Rekap per jenis penyerahan dan tarif</b>, dan <b>Rekap per pelanggan</b>: bahan memeriksa angka sebelum mengisi SPT.</li>
++    <li><b>Pajak Masukan (Lampiran B-2)</b>: impor file Faktur Pajak Masukan dari Coretax.</li>
++    <li><b>Pembelian Zahir vs Pajak Masukan Coretax</b>: tarik faktur pembelian yang sudah approved dari Zahir (hanya dibaca), lalu cocokkan dengan file Pajak Masukan. Pencocokan memakai DPP dan PPN yang sama persis. Bila penarikan terlalu lama, aplikasi berhenti dan memberi catatan: persempit periodenya lalu tarik lagi.</li>
++    <li><b>Ringkasan SPT Masa PPN (indikatif)</b>: perkiraan pajak keluaran dikurangi pajak masukan. Bukan hasil SPT.</li>
+     <li><b>Detail per barang/jasa</b>: total qty, DPP, dan PPN per nama.</li>
+     <li><b>Faktur belum siap</b>: daftar yang masih harus dilengkapi.</li>
+     <li><b>Riwayat export</b>: semua unduhan dari browser ini.</li>
+     <li><b>Rekonsiliasi dengan Coretax</b>: pilih file ekspor Faktur Pajak Keluaran dari Coretax, lalu lihat faktur yang belum ada di Coretax, nilai PPN yang beda, dan yang belum bernomor.</li>
+     <li><b>Rekonsiliasi ERP vs export</b>: selisih PPN sekarang dengan saat diunduh.</li></ul>
+-    <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>`],
++    <p>Gunakan <b>Unduh CSV</b> atau <b>Cetak / PDF</b>. Laporan dicetak pada kertas A4 <b>landscape</b> dengan huruf yang lebih kecil supaya semua kolom muat. Di jendela cetak browser, biarkan skala <b>Default</b> atau <b>Sesuaikan</b> (Fit to page), dan pilih margin Default.</p>`],
+   ["nsfp", "5. Ambil nomor faktur pajak", "report", `<ol>
+     <li>Di Coretax, ekspor daftar <b>Faktur Pajak Keluaran</b> ke Excel atau CSV.</li>
+     <li>Buka <b>Laporan</b>, pilih <b>Nomor faktur pajak (Coretax)</b>, lalu pilih file itu.</li>
+     <li>Bila kolom tidak dikenali, pilih kolom <b>Referensi</b> dan <b>Nomor Faktur Pajak</b>.</li></ol>
+-    <ul><li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
++    <ul><li>Tombol <b>Kirim nomor ke Zahir</b> memeriksa nomor dulu (17 digit, tidak ganda), menampilkan preview, lalu menulis nomor ke faktur penjualan di Zahir setelah Anda konfirmasi. Fitur ini baru aktif setelah administrator mengatur server (ZAHIR_NSFP_FIELD).</li>
++    <li>Faktur yang sudah bernomor dianggap sudah diexport.</li>
+     <li>Jangan mengubah dan menyimpan ulang file di Excel, karena nomor 17 digit bisa terpotong.</li></ul>`],
+   ["fitur", "Daftar fitur per menu", "", `<p>Ringkasan semua menu dan fungsi di aplikasi ini.</p>
+     <div class="fgrid"><section><h3>Halaman login</h3>
+@@ -318,10 +323,11 @@
+     <li>Memeriksa file terhadap aturan format XML dan kelengkapan data. Keabsahan NPWP/NIK hanya bisa diperiksa DJP.</li>
+     <li>Nomor hasil simulasi berawalan <b>SIM-</b>.</li></ul></section>
+     <section><h3>Laporan</h3>
+-    <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
+-    <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi.</li>
++    <ul><li><b>Rekap PPN Keluaran</b>, <b>Ringkasan per masa pajak</b>, <b>Lampiran A-2</b>, rekap per jenis penyerahan/tarif dan per pelanggan, <b>Detail per barang/jasa</b>, <b>Faktur belum siap</b>, <b>Riwayat export</b>.</li>
++    <li><b>Pajak Masukan (B-2)</b>, <b>Pembelian Zahir vs Pajak Masukan Coretax</b>, dan <b>Ringkasan SPT Masa PPN</b> (indikatif).</li>
++    <li><b>Nomor faktur pajak (Coretax)</b>: membawa NSFP dari ekspor Coretax ke aplikasi, dan bisa mengirimnya ke Zahir.</li>
+     <li><b>Rekonsiliasi dengan Coretax</b> dan <b>Rekonsiliasi ERP vs export</b>.</li>
+-    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</li></ul></section>
++    <li>Semua laporan bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b> (A4 landscape, semua kolom muat).</li></ul></section>
+     <section><h3>Default &amp; Mapping</h3>
+     <ul><li><b>Nilai default</b>: NPWP dan TKU penjual, kode transaksi/barang/jasa, tarif PPN, cara hitung diskon, deskripsi baris, baris tanpa PPN, harga termasuk PPN, maksimal faktur per file XML.</li>
+     <li><b>Mapping satuan</b>: satuan Zahir ke kode satuan Coretax.</li>
+diff -ruN a/public/changelog.js b/public/changelog.js
+--- a/public/changelog.js	2026-12-21 05:24:20.000000000 +0700
++++ b/public/changelog.js	2026-12-21 08:27:58.000000000 +0700
+@@ -2,6 +2,11 @@
+ /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
+    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
+ const CHANGELOG = [
++  {v: "1.5.0", date: "2026-12-21", items: [
++    "Laporan baru: Pembelian Zahir vs Pajak Masukan Coretax. Faktur pembelian approved ditarik dari Zahir (hanya dibaca) dan dicocokkan dengan file Pajak Masukan.",
++    "Penarikan faktur pembelian kini berhenti sebelum batas waktu server dan memberi catatan, tidak lagi gagal tanpa hasil pada data yang banyak.",
++    "Cetak laporan diperbaiki: kertas A4 landscape dengan huruf lebih kecil, sehingga tabel lebar (misalnya Lampiran A-2) tidak lagi kebesaran dan kepotong di sisi kanan.",
++    "Panduan dilengkapi: semua laporan, Pembelian vs Pajak Masukan, Kirim nomor ke Zahir, dan tips cetak."]},
+   {v: "1.4.0", date: "2026-12-20", items: [
+     "Laporan → NSFP: tombol Kirim nomor ke Zahir. Nomor diperiksa dulu (17 digit, tidak ganda), ditampilkan sebagai preview, lalu dikirim per faktur setelah dikonfirmasi; hasilnya bisa diunduh (CSV).",
+     "Pengiriman ke Zahir masih nonaktif sampai server diatur (ZAHIR_NSFP_FIELD)."]},
+diff -ruN a/public/faq.js b/public/faq.js
+--- a/public/faq.js	2026-12-21 05:24:20.000000000 +0700
++++ b/public/faq.js	2026-12-21 08:28:09.000000000 +0700
+@@ -61,6 +61,8 @@
+     ["Laporan apa saja yang ada?", "<p>Rekap PPN Keluaran, Ringkasan per masa pajak, Detail per barang/jasa, Faktur belum siap, Riwayat export, Nomor faktur pajak, Rekonsiliasi dengan Coretax, dan Rekonsiliasi ERP vs export. Semua bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>"],
+     ["Berapa faktur maksimal dalam satu file XML?", "<p>DJP menyatakan Januari 2025 bahwa satu file XML bisa memuat sampai <b>1.000 faktur</b> (sebelumnya 100). Batas ini pernah berubah, jadi atur di <b>Default &amp; Mapping → Maksimal faktur per file XML</b>. Bila faktur yang diunduh lebih banyak dari batas itu, aplikasi otomatis membagi menjadi beberapa file XML dalam satu <b>ZIP</b>. Ekstrak ZIP-nya, lalu impor file satu per satu di Coretax.</p>"],
+     ["Bagaimana mencocokkan faktur di Zahir dengan yang sudah terbit di Coretax?", "<p>Buka <b>Laporan → Rekonsiliasi dengan Coretax</b>, lalu pilih file ekspor daftar Faktur Pajak Keluaran dari Coretax. Faktur dicocokkan lewat kolom Referensi. Hasilnya: <b>Cocok</b>, <b>Belum ada di Coretax</b>, <b>Nilai PPN beda</b> (selisih lebih dari Rp1), <b>Belum bernomor</b> (draft), <b>Dibatalkan / diganti</b>, dan <b>Hanya di Coretax</b>. Pakai ini sebelum lapor SPT Masa PPN.</p>"],
++    ["Hasil cetak laporan kepotong atau hurufnya terlalu besar, bagaimana?", "<p>Laporan dicetak pada kertas <b>A4 landscape</b> dengan huruf kecil agar semua kolom muat. Di jendela cetak browser, pilih ukuran kertas A4, skala <b>Default</b> (atau Fit to page), dan margin <b>Default</b>. Jangan memilih skala di atas 100%. Bila memilih <b>Simpan sebagai PDF</b>, hasilnya mengikuti pengaturan yang sama.</p>"],
++    ["Apa fungsi Pembelian Zahir vs Pajak Masukan Coretax?", "<p>Laporan ini menarik faktur pembelian berstatus approved dari Zahir pada periode terpilih, lalu mencocokkannya dengan file Pajak Masukan yang diimpor dari Coretax. Pencocokan memakai DPP dan PPN yang sama persis, karena daftar pembelian dari Zahir tidak memuat nomor faktur pajak maupun NPWP pemasok. Aplikasi hanya membaca dari Zahir dan tidak mengubah apa pun. Bila datanya terlalu banyak dan penarikan melewati batas waktu, hasilnya berisi catatan: persempit periodenya lalu tarik lagi.</p>"],
+     ["Apa isi Ringkasan per masa pajak?", "<p>Total faktur, DPP, DPP nilai lain, dan PPN per kode transaksi, jumlah faktur yang siap atau belum lengkap, yang sudah diunduh, dan yang sudah bernomor. Ada juga pengingat batas lapor: SPT Masa PPN paling lambat akhir bulan berikutnya, bisa bergeser bila jatuh pada hari libur. Ringkasan ini hanya bahan memeriksa. SPT tetap diisi dan dilaporkan di Coretax.</p>"],
+     ["Apa itu Rekonsiliasi ERP vs export?", "<p>Membandingkan PPN sekarang di Zahir dengan PPN saat file diunduh, untuk menemukan faktur yang berubah setelah diexport.</p>"]]],
+ 
+diff -ruN a/public/style.css b/public/style.css
+--- a/public/style.css	2026-12-21 05:24:20.000000000 +0700
++++ b/public/style.css	2026-12-21 08:26:38.000000000 +0700
+@@ -344,3 +344,22 @@
+ @media (max-width:900px){.steps2{grid-template-columns:1fr}}
+ .savebar[data-off]{display:none}
+ .filepick{flex-wrap:wrap}.fname{font-size:13px;word-break:break-all}
++
++/* Cetak laporan: kertas A4 landscape, huruf lebih kecil, tabel muat selebar kertas (tidak kepotong) */
++@page rep{size:A4 landscape;margin:10mm}
++@page{margin:10mm}
++@media print{
++  .report-view{page:rep}
++  body,#view{font-size:11px;line-height:1.35}
++  #view h1{font-size:16px}
++  #view .note{font-size:11px;padding:6px 8px}
++  #view .scroller,#view .all{overflow:visible!important;max-height:none!important;width:auto!important}
++  #view table{width:100%!important;min-width:0!important;table-layout:auto;font-size:10.5px}
++  #view th,#view td{padding:4px 6px!important;white-space:normal!important;overflow-wrap:break-word}
++  #view th{word-break:normal;overflow-wrap:normal}
++  #view th{position:static!important}
++  #view tr{break-inside:avoid}
++  #view thead{display:table-header-group}
++  #view .badge,#view .pill,#view .st{padding:1px 6px;font-size:10px;white-space:nowrap!important}
++  #view .num,#view td.r,#view th.r{white-space:nowrap!important}
++}
+diff -ruN a/tests/test_pembelian.py b/tests/test_pembelian.py
+--- a/tests/test_pembelian.py	2026-12-21 05:24:20.000000000 +0700
++++ b/tests/test_pembelian.py	2026-12-21 08:27:58.000000000 +0700
+@@ -62,6 +62,13 @@
+     assert len(calls) == 3 and len(out["rows"]) == 3 and out["notes"]
+ 
+ 
++def test_penarikan_berhenti_bila_melewati_batas_waktu(monkeypatch):
++    fake, calls = pages(*[[invoice(i, "2026-12-05")] for i in range(1, 6)], total=5)
++    monkeypatch.setattr(core.requests, "get", fake); monkeypatch.setattr(core, "PURCHASE_BUDGET", -1)
++    out = core.fetch_purchases(F, "2026-12-01", "2026-12-31")
++    assert len(calls) == 1 and len(out["rows"]) == 1 and "terlalu lama" in out["notes"][0] and out["pages"] == 1
++
++
+ def test_error_http_dan_bukan_json(monkeypatch):
+     monkeypatch.setattr(core.requests, "get", lambda *a, **k: Resp("nope", 403))
+     with pytest.raises(RuntimeError, match="HTTP 403"): core.fetch_purchases(F, "2026-12-01", "2026-12-31")

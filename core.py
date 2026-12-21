@@ -1,6 +1,6 @@
 """Logika inti Faktur Pajak Keluaran dari Zahir (zsql). Diturunkan dari CoreBridge; tidak bergantung pada tampilan."""
 from concurrent.futures import ThreadPoolExecutor
-import io, os, re, json, base64, datetime as dt
+import io, os, re, json, base64, time, datetime as dt
 from html.parser import HTMLParser
 from collections import defaultdict
 from xml.etree import ElementTree as ET
@@ -293,6 +293,7 @@ def parse_ref_xlsx(path):
 PURCHASE_PATH = "/api/v2/purchases_invoices"
 PURCHASE_PER_PAGE = 100
 PURCHASE_MAX_PAGES = 60                       # batas pengaman: 6.000 faktur per tarikan
+PURCHASE_BUDGET = 45                          # detik; function Vercel dibatasi 60 detik, jadi berhenti sebelum itu
 
 
 def _amount(v):
@@ -316,8 +317,9 @@ def fetch_purchases(f, d1, d2):
     karena nama parameter filter tanggal di API belum dipastikan; halaman dibaca sampai habis (maksimal PURCHASE_MAX_PAGES)."""
     root = f"{f['protocol'].lower()}://{f['server']}"
     h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"], "Accept": "application/json"}
-    rows, skip, page, last = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1
+    rows, skip, page, last, t0, timed_out = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1, time.monotonic(), False
     while page <= min(last, PURCHASE_MAX_PAGES):
+        if page > 1 and time.monotonic() - t0 > PURCHASE_BUDGET: timed_out = True; break
         r = requests.get(root + PURCHASE_PATH, headers=h, timeout=30, allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
         if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
         try: data = r.json()
@@ -335,8 +337,9 @@ def fetch_purchases(f, d1, d2):
         if not items: break
         page += 1
     notes = [f"Hanya {PURCHASE_MAX_PAGES * PURCHASE_PER_PAGE} faktur pembelian pertama yang dibaca; sisanya tidak ikut. Persempit data di Zahir atau hubungi pengembang."] if last > PURCHASE_MAX_PAGES else []
+    if timed_out: notes.append(f"Penarikan dihentikan setelah {page - 1} dari {last} halaman karena terlalu lama. Faktur sisanya tidak ikut: persempit periodenya lalu tarik lagi.")
     rows.sort(key=lambda r: (r["tanggal"], r["nomor"]))
-    return {"rows": rows, "skipped": skip, "notes": notes, "pages": min(last, PURCHASE_MAX_PAGES)}
+    return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES)}
 
 
 ALL_CUST = "(Semua customer)"
