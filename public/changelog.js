@@ -2,6 +2,10 @@
 /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
    Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
 const CHANGELOG = [
+  {v: "1.7.0", date: "2026-12-21", items: [
+    "Laporan baru: Retur Penjualan. Menarik retur penjualan approved dari Zahir (REST API sales_returns, hanya dibaca) lengkap dengan faktur asal dan nomor faktur pajaknya, untuk memantau nota retur dari pembeli dan persetujuan di Retur Pajak Keluaran.",
+    "Ringkasan SPT mengurangi PPN keluaran dengan retur yang ditandai disetujui di Coretax, dan memeriksa retur yang belum diproses. Kalender Pajak ikut memeriksa langkah retur.",
+    "Catatan: nota retur dibuat pembeli, jadi tidak ada file XML retur penjualan. Unduh CSV kini membaca pilihan status dengan benar."]},
   {v: "1.6.0", date: "2026-12-21", items: [
     "Menu baru: Kalender Pajak. Batas waktu terdekat (unggah faktur, setor dan lapor PPh, setor dan lapor PPN, SPT Tahunan) lengkap dengan sisa hari, dan pergeseran bila jatuh pada Sabtu, Minggu, atau hari libur yang Anda isi.",
     "Checklist per masa pajak: faktur lengkap, diunduh, bernomor, rekonsiliasi Coretax, Pajak Masukan, dan pembelian dicek otomatis dari data aplikasi; setor dan lapor ditandai manual. Tanda tersimpan di browser per perusahaan.",

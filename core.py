@@ -320,7 +320,7 @@ def purchase_row(x):
             "dpp": _amount(x.get("subtotal_before_tax")), "ppn": _amount(x.get("total_tax")), "total": _amount(x.get("total_amount"))}
 
 
-def fetch_purchases(f, d1, d2):
+def fetch_purchases(f, d1, d2, path=None, row_fn=None, label="faktur pembelian"):
     """Faktur pembelian berstatus approved dalam periode d1..d2 (yyyy-mm-dd). Penyaringan periode dilakukan di sini,
     karena nama parameter filter tanggal di API belum dipastikan; halaman dibaca sampai habis (maksimal PURCHASE_MAX_PAGES)."""
     root = f"{f['protocol'].lower()}://{f['server']}"
@@ -329,11 +329,11 @@ def fetch_purchases(f, d1, d2):
     diag = {"dibaca": 0, "per_halaman": 0, "total_server": None, "status": {}, "tanggal_awal": "", "tanggal_akhir": ""}
     while page <= min(last, PURCHASE_MAX_PAGES):
         if page > 1 and time.monotonic() - t0 > PURCHASE_BUDGET: timed_out = True; break
-        r = requests.get(root + PURCHASE_PATH, headers=h, timeout=min(30, max(5, 55 - (time.monotonic() - t0))), allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
+        r = requests.get(root + (path or PURCHASE_PATH), headers=h, timeout=min(30, max(5, 55 - (time.monotonic() - t0))), allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
         if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
         try: data = r.json()
-        except ValueError: raise RuntimeError("Respons faktur pembelian bukan JSON.")
-        if not isinstance(data, dict): raise RuntimeError("Bentuk respons faktur pembelian tidak dikenali.")
+        except ValueError: raise RuntimeError(f"Respons {label} bukan JSON.")
+        if not isinstance(data, dict): raise RuntimeError(f"Bentuk respons {label} tidak dikenali.")
         ctx = data.get("page_context") if isinstance(data.get("page_context"), dict) else {}
         try: last = max(1, int(ctx.get("total_pages") or 1))
         except (TypeError, ValueError): last = 1
@@ -343,7 +343,7 @@ def fetch_purchases(f, d1, d2):
             for k in ("total_items", "total_count", "total", "count"):
                 if isinstance(ctx.get(k), (int, float)): diag["total_server"] = int(ctx[k]); break
         for x in items:
-            row = purchase_row(x)
+            row = (row_fn or purchase_row)(x)
             diag["dibaca"] += 1
             st = row["status"].lower() or "(kosong)"; diag["status"][st] = diag["status"].get(st, 0) + 1
             if row["tanggal"]:
@@ -358,6 +358,28 @@ def fetch_purchases(f, d1, d2):
     if timed_out: notes.append(f"Penarikan dihentikan setelah {page - 1} dari {last} halaman karena terlalu lama. Faktur sisanya tidak ikut: persempit periodenya lalu tarik lagi.")
     rows.sort(key=lambda r: (r["tanggal"], r["nomor"]))
     return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES), "diag": diag}
+
+
+RETURN_PATH = "/api/v2/sales_returns"
+
+
+def return_row(x):
+    """Satu retur penjualan dari respons API -> baris ringkas. Nilai positif; di laporan dipakai sebagai pengurang pajak keluaran.
+    parent_memo = faktur penjualan asal (nomornya sama dengan kolom Referensi di aplikasi)."""
+    cu = x.get("customer") if isinstance(x.get("customer"), dict) else {}
+    cur = x.get("currency") if isinstance(x.get("currency"), dict) else {}
+    pm = x.get("parent_memo") if isinstance(x.get("parent_memo"), dict) else {}
+    return {"id": str(x.get("id") or ""), "nomor": str(x.get("number") or ""), "tanggal": str(x.get("date") or "")[:10],
+            "kode": str(cu.get("code") or ""), "nama": str(cu.get("name") or ""), "status": str(x.get("status") or ""),
+            "mata_uang": str(cur.get("code") or ""), "kurs": _amount(x.get("exchange_rate")) or 1.0,
+            "dpp": _amount(x.get("subtotal_before_tax")), "ppn": _amount(x.get("total_tax")), "total": _amount(x.get("total_amount")),
+            "asal_id": str(pm.get("id") or ""), "asal_nomor": str(pm.get("number") or ""), "asal_tanggal": str(pm.get("date") or "")[:10],
+            "asal_ket": str(pm.get("description") or "")}
+
+
+def fetch_sales_returns(f, d1, d2):
+    """Retur penjualan berstatus approved dalam periode d1..d2 (tanggal retur). Hanya membaca."""
+    return fetch_purchases(f, d1, d2, path=RETURN_PATH, row_fn=return_row, label="retur penjualan")
 
 
 ALL_CUST = "(Semua customer)"

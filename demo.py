@@ -60,6 +60,21 @@ _PURCHASES = [(3, "PT Sumber Kertas Utama", 15000000, 1650000), (5, "CV Mitra Al
               (20, "PT Konsultan Kantor Prima", 3000000, 330000),          # tidak ada di Coretax
               (15, "General Vendor", 2500000, 0)]                          # tanpa PPN
 
+_RETURNS = [(8, "PT Maju Bersama", 3, 499000, 54890), (15, "CV Sinar Abadi", 7, 1200000, 132000), (22, "Toko Sumber Rejeki", 12, 350000, 38500)]
+
+
+def returns(d1, d2):
+    """Retur penjualan demo: faktur asal memakai nomor Referensi demo (INV-xxx), jadi nomor faktur pajaknya bisa ditelusuri."""
+    month = d1[:7]
+    rows = [{"id": f"demo-rt-{i}", "nomor": f"SRT{i:06d}", "tanggal": f"{month}-{day:02d}", "kode": "DEMO", "nama": nama, "status": "approved",
+             "mata_uang": "IDR", "kurs": 1.0, "dpp": float(dpp), "ppn": float(ppn), "total": float(dpp + ppn),
+             "asal_id": f"demo-asal-{inv}", "asal_nomor": f"INV-{inv:03d}", "asal_tanggal": f"{month}-{max(1, day - 7):02d}", "asal_ket": "Sales Invoice"}
+            for i, (day, nama, inv, dpp, ppn) in enumerate(_RETURNS, 1)]
+    rows = [r for r in rows if d1 <= r["tanggal"] <= d2]
+    return {"rows": rows, "skipped": {"belum_approved": 1, "di_luar_periode": 0}, "notes": [], "pages": 1,
+            "diag": {"dibaca": len(rows) + 1, "per_halaman": len(rows) + 1, "total_server": len(rows) + 1, "status": {"approved": len(rows), "draft": 1},
+                     "tanggal_awal": f"{month}-02", "tanggal_akhir": f"{month}-28"}}
+
 
 def purchases(d1, d2):
     month = d1[:7]
