@@ -813,6 +813,7 @@ function pmzMatch() {
   return out;
 }
 const PMZ_ST = {ok:["ok", "Cocok"], dpp:["bad", "DPP beda"], zahir:["bad", "Hanya di Zahir"], coretax:["bad", "Hanya di Coretax"], none:["info", "Belum dibandingkan"], nol:["info", "Tanpa PPN"]};
+const PMZ_FILTER = [["all", "Semua faktur pembelian"], ["ppn", "Hanya yang ber-PPN"], ["nol", "Hanya yang tanpa PPN"]];
 const PMZ_ORDER = {coretax:0, zahir:1, dpp:2, ok:3, none:4, nol:5};
 const pmzChecks = check => {
   const z = S.pmz && S.pmz.slug === S.slug && S.pmz.d1 === S.d1 && S.pmz.d2 === S.d2 ? S.pmz : null;
@@ -826,16 +827,17 @@ function pmzReport() {
   const z = S.pmz && S.pmz.slug === S.slug ? S.pmz : null;
   const intro = `${taxHead("Pembelian Zahir vs Pajak Masukan Coretax")}
     <p>Menarik faktur pembelian berstatus <b>approved</b> dari Zahir untuk periode ini lalu mencocokkannya dengan file Pajak Masukan Coretax (menu <b>Pajak Masukan</b>). Hanya membaca, tidak ada yang diubah di Zahir.</p>
-    <div class="row noprint"><button class="btn b" id="pmzLoad">${z ? "Tarik ulang dari Zahir" : "Tarik faktur pembelian dari Zahir"}</button></div>`;
+    <div class="row noprint"><button class="btn b" id="pmzLoad">${z ? "Tarik ulang dari Zahir" : "Tarik faktur pembelian dari Zahir"}</button>${z ? field("Tampilkan", select("pmzFilter", PMZ_FILTER, S.pmzFilter || "all")) : ""}</div>`;
   if (!z) return intro + `<p class="muted">Belum ada data pembelian.</p>`;
   const withPpn = z.rows.filter(r => r.ppn > 0), cmp = pmRows().length > 0;
   // semua faktur pembelian yang ditarik tampil; yang PPN-nya 0 diberi status "Tanpa PPN" dan tidak ikut dicocokkan
   const m = [...(cmp ? pmzMatch() : withPpn.map(r => ({z:r, c:null, st:"none"}))), ...z.rows.filter(r => !(r.ppn > 0)).map(r => ({z:r, c:null, st:"nol"}))];
   m.sort((a, b) => PMZ_ORDER[a.st] - PMZ_ORDER[b.st] || String((a.z ? a.z.tanggal : a.c[1])).localeCompare(String(b.z ? b.z.tanggal : b.c[1])));
   const n = k => m.filter(x => x.st === k).length, ppn = (k, side) => m.filter(x => x.st === k && x[side]).reduce((a, x) => a + (side === "z" ? x.z.ppn : x.c[5]), 0);
+  const fl = S.pmzFilter || "all", shown = m.filter(x => fl === "all" || (fl === "nol") === (x.st === "nol"));   // filter tampilan; ringkasan status tetap menghitung semua
   const stale = z.d1 !== S.d1 || z.d2 !== S.d2;
-  const sumz = m.reduce((a, x) => a + (x.z ? x.z.ppn : 0), 0), sumc = m.reduce((a, x) => a + (x.c ? x.c[5] : 0), 0);
-  const rows = m.map(x => [badge(...PMZ_ST[x.st]), esc(x.z ? dmyd(x.z.tanggal) : x.c[1] ? dmyd(x.c[1]) : ""), esc(x.z ? x.z.nomor : ""), esc(x.z ? x.z.nama : x.c[3]),
+  const sumz = shown.reduce((a, x) => a + (x.z ? x.z.ppn : 0), 0), sumc = shown.reduce((a, x) => a + (x.c ? x.c[5] : 0), 0);   // jumlah mengikuti baris yang tampil
+  const rows = shown.map(x => [badge(...PMZ_ST[x.st]), esc(x.z ? dmyd(x.z.tanggal) : x.c[1] ? dmyd(x.c[1]) : ""), esc(x.z ? x.z.nomor : ""), esc(x.z ? x.z.nama : x.c[3]),
     x.c ? nw(esc(x.c[0])) : "", x.z ? money(x.z.dpp) : "", x.c ? money(x.c[4]) : "", x.z ? money(x.z.ppn) : "", x.c ? money(x.c[5]) : "", x.z && x.c ? money(x.z.ppn - x.c[5]) : ""]);
   return `${intro}
     ${stale ? `<div class="note issues" style="margin-top:8px">Data ditarik untuk periode ${dmy(z.d1)} s/d ${dmy(z.d2)}, berbeda dengan periode sekarang. Klik <b>Tarik ulang</b>.</div>` : ""}
@@ -843,8 +845,8 @@ function pmzReport() {
     ${!cmp ? `<div class="note" style="margin-top:8px">File Pajak Masukan Coretax belum diimpor, jadi faktur belum bisa dibandingkan. Impor dulu di menu <b>Pajak Masukan</b>.</div>`
       : `<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap">${badge("ok", n("ok") + " cocok")} ${badge(n("dpp") ? "bad" : "ok", n("dpp") + " DPP beda")} ${badge(n("zahir") ? "bad" : "ok", n("zahir") + " hanya di Zahir (PPN Rp " + money(ppn("zahir", "z")) + ")")} ${badge(n("coretax") ? "bad" : "ok", n("coretax") + " hanya di Coretax (PPN Rp " + money(ppn("coretax", "c")) + ")")}${n("nol") ? " " + badge("info", n("nol") + " tanpa PPN") : ""}</div>`}
     ${table([["Status"],["Tanggal"],["Faktur Zahir"],["Pemasok"],["Nomor faktur pajak (Coretax)"],["DPP Zahir","r"],["DPP Coretax","r"],["PPN Zahir","r"],["PPN Coretax","r"],["Selisih PPN","r"]], rows,
-      ["Jumlah", "", "", "", "", "", "", money(sumz), money(sumc), cmp ? money(sumz - sumc) : ""])}
-    <div class="muted" style="margin-top:8px">${z.rows.length} faktur pembelian approved di periode ini; ${withPpn.length} ber-PPN dibandingkan, ${z.rows.length - withPpn.length} tanpa PPN ditampilkan tetapi tidak dibandingkan.${z.skipped.belum_approved ? ` ${z.skipped.belum_approved} faktur belum approved dilewati.` : ""} ${z.notes.map(esc).join(" ")}</div>
+      [fl === "all" ? "Jumlah" : "Jumlah (sesuai filter)", "", "", "", "", "", "", money(sumz), money(sumc), cmp ? money(sumz - sumc) : ""])}
+    <div class="muted" style="margin-top:8px">Tampilan: <b>${esc(PMZ_FILTER.find(x => x[0] === fl)[1])}</b> (${shown.length} dari ${m.length} baris). ${z.rows.length} faktur pembelian approved di periode ini; ${withPpn.length} ber-PPN dibandingkan, ${z.rows.length - withPpn.length} tanpa PPN ditampilkan tetapi tidak dibandingkan.${z.skipped.belum_approved ? ` ${z.skipped.belum_approved} faktur belum approved dilewati.` : ""} ${z.notes.map(esc).join(" ")}</div>
     <div class="muted" style="margin-top:8px">Pencocokan memakai DPP dan PPN yang sama persis, karena daftar faktur pembelian dari Zahir tidak memuat nomor faktur pajak dan NPWP pemasok. Nilai yang dibukukan berbeda dari faktur pajak muncul sebagai "DPP beda", "Hanya di Zahir", atau "Hanya di Coretax". Nilai diambil dalam mata uang dasar (Rupiah).</div>`;
 }
 
@@ -1263,6 +1265,7 @@ document.addEventListener("change", e => {
   if (t.dataset.sel) { t.checked ? S.sel.add(t.dataset.sel) : S.sel.delete(t.dataset.sel); S.xml = null; return go("data"); }
   if (t.id === "all") { document.querySelectorAll("[data-sel]").forEach(c => t.checked ? S.sel.add(c.dataset.sel) : S.sel.delete(c.dataset.sel)); S.xml = null; return go("data"); }
   if (t.dataset.sim) { t.checked ? S.sim.pick.add(t.dataset.sim) : S.sim.pick.delete(t.dataset.sim); return go("sim"); }
+  if (t.id === "pmzFilter") { S.pmzFilter = t.value; return go("report"); }
   if (t.id === "simAll") { S.sim.pick = new Set(t.checked ? S.sim.invoices.map(i => i.id) : []); return go("sim"); }
   if (t.id === "simFile") {
     const file = t.files[0];
