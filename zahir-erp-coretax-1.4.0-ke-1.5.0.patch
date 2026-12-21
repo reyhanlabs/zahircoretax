@@ -1,6 +1,6 @@
 diff -ruN a/core.py b/core.py
 --- a/core.py	2026-12-21 05:24:20.000000000 +0700
-+++ b/core.py	2026-12-21 08:27:58.000000000 +0700
++++ b/core.py	2026-12-21 11:18:03.000000000 +0700
 @@ -1,6 +1,6 @@
  """Logika inti Faktur Pajak Keluaran dari Zahir (zsql). Diturunkan dari CoreBridge; tidak bergantung pada tampilan."""
  from concurrent.futures import ThreadPoolExecutor
@@ -9,39 +9,113 @@ diff -ruN a/core.py b/core.py
  from html.parser import HTMLParser
  from collections import defaultdict
  from xml.etree import ElementTree as ET
-@@ -293,6 +293,7 @@
+@@ -26,6 +26,14 @@
+   AND COALESCE(j.status::text, 'approved') <> 'approved'
+   AND EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id)
+ GROUP BY j.status::text;"""
++# Diagnosa selisih jumlah: transaksi jenis lain yang punya baris penjualan, dan faktur approved tanpa baris barang/jasa
++Q_OTHER_KELOMPOK = """SELECT j.kelompok::text AS kelompok, COUNT(*) AS n FROM public.g_jurnal j
++WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}' AND j.kelompok <> 4{CUST}{STATUS}
++  AND EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id)
++GROUP BY j.kelompok;"""
++Q_NO_LINES = """SELECT COUNT(*) AS n FROM public.g_jurnal j
++WHERE j.tanggal::date BETWEEN '{D1}' AND '{D2}' AND j.kelompok = 4{CUST}{STATUS}
++  AND NOT EXISTS (SELECT 1 FROM sales s WHERE s.transaction_id = j.id);"""
+ 
+ # Kolom pembeli opsional: tidak semua versi/server Zahir punya kolom ini. Bila tidak ada, pakai nilai pengganti.
+ #   kunci = (tabel, kolom) -> (ekspresi bila ada, ekspresi pengganti bila tidak ada)
+@@ -292,7 +300,8 @@
+ # ---------------------------------------------------------------- faktur pembelian (REST API Zahir)
  PURCHASE_PATH = "/api/v2/purchases_invoices"
  PURCHASE_PER_PAGE = 100
- PURCHASE_MAX_PAGES = 60                       # batas pengaman: 6.000 faktur per tarikan
+-PURCHASE_MAX_PAGES = 60                       # batas pengaman: 6.000 faktur per tarikan
++PURCHASE_MAX_PAGES = 300                      # batas pengaman; yang menentukan sebenarnya PURCHASE_BUDGET
 +PURCHASE_BUDGET = 45                          # detik; function Vercel dibatasi 60 detik, jadi berhenti sebelum itu
  
  
  def _amount(v):
-@@ -316,8 +317,9 @@
+@@ -316,8 +325,10 @@
      karena nama parameter filter tanggal di API belum dipastikan; halaman dibaca sampai habis (maksimal PURCHASE_MAX_PAGES)."""
      root = f"{f['protocol'].lower()}://{f['server']}"
      h = {"Authorization": f"Bearer {f['token']}", "Slug": f["slug"], "Accept": "application/json"}
 -    rows, skip, page, last = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1
 +    rows, skip, page, last, t0, timed_out = [], {"belum_approved": 0, "di_luar_periode": 0}, 1, 1, time.monotonic(), False
++    diag = {"dibaca": 0, "per_halaman": 0, "total_server": None, "status": {}, "tanggal_awal": "", "tanggal_akhir": ""}
      while page <= min(last, PURCHASE_MAX_PAGES):
 +        if page > 1 and time.monotonic() - t0 > PURCHASE_BUDGET: timed_out = True; break
          r = requests.get(root + PURCHASE_PATH, headers=h, timeout=30, allow_redirects=False, params={"page": page, "per_page": PURCHASE_PER_PAGE})
          if r.status_code >= 300: raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
          try: data = r.json()
-@@ -335,8 +337,9 @@
+@@ -327,16 +338,26 @@
+         try: last = max(1, int(ctx.get("total_pages") or 1))
+         except (TypeError, ValueError): last = 1
+         items = [x for x in (data.get("results") or []) if isinstance(x, dict)]
++        if page == 1:
++            diag["per_halaman"] = len(items)
++            for k in ("total_items", "total_count", "total", "count"):
++                if isinstance(ctx.get(k), (int, float)): diag["total_server"] = int(ctx[k]); break
+         for x in items:
+             row = purchase_row(x)
++            diag["dibaca"] += 1
++            st = row["status"].lower() or "(kosong)"; diag["status"][st] = diag["status"].get(st, 0) + 1
++            if row["tanggal"]:
++                if not diag["tanggal_awal"] or row["tanggal"] < diag["tanggal_awal"]: diag["tanggal_awal"] = row["tanggal"]
++                if row["tanggal"] > diag["tanggal_akhir"]: diag["tanggal_akhir"] = row["tanggal"]
+             if row["status"].lower() != "approved": skip["belum_approved"] += 1
+             elif not (d1 <= row["tanggal"] <= d2): skip["di_luar_periode"] += 1
+             else: rows.append(row)
          if not items: break
          page += 1
-     notes = [f"Hanya {PURCHASE_MAX_PAGES * PURCHASE_PER_PAGE} faktur pembelian pertama yang dibaca; sisanya tidak ikut. Persempit data di Zahir atau hubungi pengembang."] if last > PURCHASE_MAX_PAGES else []
+-    notes = [f"Hanya {PURCHASE_MAX_PAGES * PURCHASE_PER_PAGE} faktur pembelian pertama yang dibaca; sisanya tidak ikut. Persempit data di Zahir atau hubungi pengembang."] if last > PURCHASE_MAX_PAGES else []
++    notes = [f"Hanya {PURCHASE_MAX_PAGES} halaman pertama ({diag['dibaca']} faktur) yang dibaca; sisanya tidak ikut. Persempit periodenya."] if last > PURCHASE_MAX_PAGES else []
 +    if timed_out: notes.append(f"Penarikan dihentikan setelah {page - 1} dari {last} halaman karena terlalu lama. Faktur sisanya tidak ikut: persempit periodenya lalu tarik lagi.")
      rows.sort(key=lambda r: (r["tanggal"], r["nomor"]))
 -    return {"rows": rows, "skipped": skip, "notes": notes, "pages": min(last, PURCHASE_MAX_PAGES)}
-+    return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES)}
++    return {"rows": rows, "skipped": skip, "notes": notes, "pages": page - 1 if timed_out else min(last, PURCHASE_MAX_PAGES), "diag": diag}
  
  
  ALL_CUST = "(Semua customer)"
+@@ -541,9 +562,11 @@
+     avail = detect_cols(f)                                     # kolom opsional yang ada di database ini
+     status = STATUS_SQL if ("g_jurnal", "status") in avail else ""
+     sub = lambda q: (q.replace("{D1}", d1).replace("{D2}", d2).replace("{CUST}", cf).replace("{STATUS}", status))
+-    pool = ThreadPoolExecutor(2)
++    pool = ThreadPoolExecutor(4)
+     detail = pool.submit(fetch_detail, sub, f, avail)
+     skipped = pool.submit(run, sub(Q_SKIPPED), f) if status else None
++    other_k = pool.submit(run, sub(Q_OTHER_KELOMPOK), f)
++    no_lines = pool.submit(run, sub(Q_NO_LINES), f)
+     pool.shutdown(wait=False)
+     fak, err, cols = [], None, set(avail) & set(OPTIONAL_COLS) | ({("emails", "data_id")} & set(avail))
+     for _ in range(len(OPTIONAL_COLS) + 2):
+@@ -577,6 +600,14 @@
+                 notes.append(f"{int(float(row['n']))} faktur berstatus \"{row['status']}\" tidak ikut diambil.")
+         except Exception:
+             notes.append("Faktur yang belum disetujui tidak ikut diambil.")
++    try:                                                       # diagnosa selisih jumlah faktur dengan Zahir; gagal = diabaikan
++        for row in other_k.result():
++            n = int(float(row["n"]))
++            if n: notes.append(f"{n} transaksi jenis lain (kelompok {row['kelompok']}) di periode ini punya baris penjualan, tetapi tidak ikut karena hanya jenis Faktur Penjualan (kelompok 4) yang diambil.")
++        n = int(float((no_lines.result() or [{"n": 0}])[0]["n"]))
++        if n: notes.append(f"{n} faktur penjualan approved tidak ikut karena tidak punya baris barang/jasa di tabel sales.")
++    except Exception:
++        pass
+     if ("sales", "nilaikurs") not in avail:
+         notes.append("Kurs faktur tidak bisa dibaca: faktur valas belum dirupiahkan. Periksa sebelum export.")
+     if ("items_taxes", "tax_id") not in avail:
+diff -ruN a/demo.py b/demo.py
+--- a/demo.py	2026-12-21 05:24:20.000000000 +0700
++++ b/demo.py	2026-12-21 11:18:03.000000000 +0700
+@@ -67,4 +67,5 @@
+              "mata_uang": "IDR", "kurs": 1.0, "dpp": float(dpp), "ppn": float(ppn), "total": float(dpp + ppn)}
+             for i, (day, nama, dpp, ppn) in enumerate(_PURCHASES, 1)]
+     rows = [r for r in rows if d1 <= r["tanggal"] <= d2]
+-    return {"rows": rows, "skipped": {"belum_approved": 1, "di_luar_periode": 0}, "notes": [], "pages": 1}
++    return {"rows": rows, "skipped": {"belum_approved": 1, "di_luar_periode": 0}, "notes": [], "pages": 1,
++            "diag": {"dibaca": 10, "per_halaman": 10, "total_server": 10, "status": {"approved": 9, "draft": 1}, "tanggal_awal": f"{month}-02", "tanggal_akhir": f"{month}-28"}}
 diff -ruN a/public/app.js b/public/app.js
 --- a/public/app.js	2026-12-21 05:24:20.000000000 +0700
-+++ b/public/app.js	2026-12-21 08:27:58.000000000 +0700
++++ b/public/app.js	2026-12-21 11:18:03.000000000 +0700
 @@ -278,17 +278,22 @@
    ["laporan", "4. Laporan", "report", `<ul>
      <li><b>Rekap PPN Keluaran</b>: DPP dan PPN per faktur.</li>
@@ -82,10 +156,18 @@ diff -ruN a/public/app.js b/public/app.js
      <section><h3>Default &amp; Mapping</h3>
      <ul><li><b>Nilai default</b>: NPWP dan TKU penjual, kode transaksi/barang/jasa, tarif PPN, cara hitung diskon, deskripsi baris, baris tanpa PPN, harga termasuk PPN, maksimal faktur per file XML.</li>
      <li><b>Mapping satuan</b>: satuan Zahir ke kode satuan Coretax.</li>
+@@ -837,6 +843,7 @@
+     ${table([["Status"],["Tanggal"],["Faktur Zahir"],["Pemasok"],["Nomor faktur pajak (Coretax)"],["DPP Zahir","r"],["DPP Coretax","r"],["PPN Zahir","r"],["PPN Coretax","r"],["Selisih PPN","r"]], rows,
+       ["Jumlah", "", "", "", "", "", "", money(sumz), money(sumc), cmp ? money(sumz - sumc) : ""])}
+     <div class="muted" style="margin-top:8px">${z.rows.length} faktur pembelian approved di periode ini; ${withPpn.length} ber-PPN dibandingkan, ${z.rows.length - withPpn.length} tanpa PPN dilewati.${z.skipped.belum_approved ? ` ${z.skipped.belum_approved} faktur belum approved dilewati.` : ""} ${z.notes.map(esc).join(" ")}</div>
++    ${z.diag ? `<div class="muted">Diagnosa tarikan: dibaca ${money(z.diag.dibaca)} faktur${z.diag.total_server != null ? ` dari ${money(z.diag.total_server)} menurut server` : ""} (${money(z.pages)} halaman, ${money(z.diag.per_halaman)} per halaman); status: ${Object.entries(z.diag.status).map(([k, n]) => esc(k) + " " + money(n)).join(", ") || "-"}; tanggal faktur ${esc(z.diag.tanggal_awal || "-")} s/d ${esc(z.diag.tanggal_akhir || "-")}; di luar periode ${money(z.skipped.di_luar_periode)}. Jika jumlahnya tetap beda dari Zahir, cocokkan angka ini dengan daftar di Zahir.</div>` : ""}<div>
+     <div class="muted" style="margin-top:8px">Pencocokan memakai DPP dan PPN yang sama persis, karena daftar faktur pembelian dari Zahir tidak memuat nomor faktur pajak dan NPWP pemasok. Nilai yang dibukukan berbeda dari faktur pajak muncul sebagai "DPP beda", "Hanya di Zahir", atau "Hanya di Coretax". Nilai diambil dalam mata uang dasar (Rupiah).</div>`;
+ }
+ 
 diff -ruN a/public/changelog.js b/public/changelog.js
 --- a/public/changelog.js	2026-12-21 05:24:20.000000000 +0700
-+++ b/public/changelog.js	2026-12-21 08:27:58.000000000 +0700
-@@ -2,6 +2,11 @@
++++ b/public/changelog.js	2026-12-21 11:18:26.000000000 +0700
+@@ -2,6 +2,13 @@
  /* Riwayat versi. Entri paling atas = versi yang sedang berjalan (tampil di menu samping dan halaman login).
     Setiap kali ada perubahan: tambah entri baru DI ATAS, naikkan angka versinya (x.y.z: fitur baru = y, perbaikan kecil = z). */
  const CHANGELOG = [
@@ -93,17 +175,20 @@ diff -ruN a/public/changelog.js b/public/changelog.js
 +    "Laporan baru: Pembelian Zahir vs Pajak Masukan Coretax. Faktur pembelian approved ditarik dari Zahir (hanya dibaca) dan dicocokkan dengan file Pajak Masukan.",
 +    "Penarikan faktur pembelian kini berhenti sebelum batas waktu server dan memberi catatan, tidak lagi gagal tanpa hasil pada data yang banyak.",
 +    "Cetak laporan diperbaiki: kertas A4 landscape dengan huruf lebih kecil, sehingga tabel lebar (misalnya Lampiran A-2) tidak lagi kebesaran dan kepotong di sisi kanan.",
++    "Diagnosa selisih jumlah faktur dengan Zahir: penjualan memberi catatan bila ada transaksi jenis lain atau faktur tanpa baris barang/jasa yang tidak ikut; pembelian menampilkan jumlah dibaca, status, dan rentang tanggal.",
++    "Batas halaman penarikan faktur pembelian dinaikkan (sebelumnya 6.000 faktur); yang membatasi kini waktu server.",
 +    "Panduan dilengkapi: semua laporan, Pembelian vs Pajak Masukan, Kirim nomor ke Zahir, dan tips cetak."]},
    {v: "1.4.0", date: "2026-12-20", items: [
      "Laporan → NSFP: tombol Kirim nomor ke Zahir. Nomor diperiksa dulu (17 digit, tidak ganda), ditampilkan sebagai preview, lalu dikirim per faktur setelah dikonfirmasi; hasilnya bisa diunduh (CSV).",
      "Pengiriman ke Zahir masih nonaktif sampai server diatur (ZAHIR_NSFP_FIELD)."]},
 diff -ruN a/public/faq.js b/public/faq.js
 --- a/public/faq.js	2026-12-21 05:24:20.000000000 +0700
-+++ b/public/faq.js	2026-12-21 08:28:09.000000000 +0700
-@@ -61,6 +61,8 @@
++++ b/public/faq.js	2026-12-21 11:18:26.000000000 +0700
+@@ -61,6 +61,9 @@
      ["Laporan apa saja yang ada?", "<p>Rekap PPN Keluaran, Ringkasan per masa pajak, Detail per barang/jasa, Faktur belum siap, Riwayat export, Nomor faktur pajak, Rekonsiliasi dengan Coretax, dan Rekonsiliasi ERP vs export. Semua bisa <b>Unduh CSV</b> atau <b>Cetak / PDF</b>.</p>"],
      ["Berapa faktur maksimal dalam satu file XML?", "<p>DJP menyatakan Januari 2025 bahwa satu file XML bisa memuat sampai <b>1.000 faktur</b> (sebelumnya 100). Batas ini pernah berubah, jadi atur di <b>Default &amp; Mapping → Maksimal faktur per file XML</b>. Bila faktur yang diunduh lebih banyak dari batas itu, aplikasi otomatis membagi menjadi beberapa file XML dalam satu <b>ZIP</b>. Ekstrak ZIP-nya, lalu impor file satu per satu di Coretax.</p>"],
      ["Bagaimana mencocokkan faktur di Zahir dengan yang sudah terbit di Coretax?", "<p>Buka <b>Laporan → Rekonsiliasi dengan Coretax</b>, lalu pilih file ekspor daftar Faktur Pajak Keluaran dari Coretax. Faktur dicocokkan lewat kolom Referensi. Hasilnya: <b>Cocok</b>, <b>Belum ada di Coretax</b>, <b>Nilai PPN beda</b> (selisih lebih dari Rp1), <b>Belum bernomor</b> (draft), <b>Dibatalkan / diganti</b>, dan <b>Hanya di Coretax</b>. Pakai ini sebelum lapor SPT Masa PPN.</p>"],
++    ["Jumlah faktur di aplikasi berbeda dengan di Zahir, kenapa?", "<p>Beberapa kemungkinan penyebabnya: (1) faktur berstatus draft atau belum disetujui tidak diambil, (2) hanya jenis <b>Faktur Penjualan</b> yang diambil, sedangkan transaksi jenis lain tidak, (3) faktur yang tidak punya baris barang/jasa tidak ikut, (4) tanggal faktur di luar periode, atau pelanggan dibatasi lewat pilihan customer, (5) untuk pembelian, penarikan terhenti karena data sangat banyak. Aplikasi menulis catatan untuk penyebab (1) sampai (3) di bawah daftar, dan laporan Pembelian memuat <b>Diagnosa tarikan</b> yang bisa dicocokkan dengan daftar di Zahir.</p>"],
 +    ["Hasil cetak laporan kepotong atau hurufnya terlalu besar, bagaimana?", "<p>Laporan dicetak pada kertas <b>A4 landscape</b> dengan huruf kecil agar semua kolom muat. Di jendela cetak browser, pilih ukuran kertas A4, skala <b>Default</b> (atau Fit to page), dan margin <b>Default</b>. Jangan memilih skala di atas 100%. Bila memilih <b>Simpan sebagai PDF</b>, hasilnya mengikuti pengaturan yang sama.</p>"],
 +    ["Apa fungsi Pembelian Zahir vs Pajak Masukan Coretax?", "<p>Laporan ini menarik faktur pembelian berstatus approved dari Zahir pada periode terpilih, lalu mencocokkannya dengan file Pajak Masukan yang diimpor dari Coretax. Pencocokan memakai DPP dan PPN yang sama persis, karena daftar pembelian dari Zahir tidak memuat nomor faktur pajak maupun NPWP pemasok. Aplikasi hanya membaca dari Zahir dan tidak mengubah apa pun. Bila datanya terlalu banyak dan penarikan melewati batas waktu, hasilnya berisi catatan: persempit periodenya lalu tarik lagi.</p>"],
      ["Apa isi Ringkasan per masa pajak?", "<p>Total faktur, DPP, DPP nilai lain, dan PPN per kode transaksi, jumlah faktur yang siap atau belum lengkap, yang sudah diunduh, dan yang sudah bernomor. Ada juga pengingat batas lapor: SPT Masa PPN paling lambat akhir bulan berikutnya, bisa bergeser bila jatuh pada hari libur. Ringkasan ini hanya bahan memeriksa. SPT tetap diisi dan dilaporkan di Coretax.</p>"],
@@ -137,7 +222,7 @@ diff -ruN a/public/style.css b/public/style.css
 +}
 diff -ruN a/tests/test_pembelian.py b/tests/test_pembelian.py
 --- a/tests/test_pembelian.py	2026-12-21 05:24:20.000000000 +0700
-+++ b/tests/test_pembelian.py	2026-12-21 08:27:58.000000000 +0700
++++ b/tests/test_pembelian.py	2026-12-21 11:18:10.000000000 +0700
 @@ -62,6 +62,13 @@
      assert len(calls) == 3 and len(out["rows"]) == 3 and out["notes"]
  
@@ -152,3 +237,15 @@ diff -ruN a/tests/test_pembelian.py b/tests/test_pembelian.py
  def test_error_http_dan_bukan_json(monkeypatch):
      monkeypatch.setattr(core.requests, "get", lambda *a, **k: Resp("nope", 403))
      with pytest.raises(RuntimeError, match="HTTP 403"): core.fetch_purchases(F, "2026-12-01", "2026-12-31")
+@@ -84,3 +91,11 @@
+     monkeypatch.setattr(web, "conn", lambda b: F)
+     r = client.post("/api/pembelian", json={"slug": "x.y", "d1": "2026-12-01", "d2": "2026-12-31"}, headers={"Authorization": "Bearer real"})
+     assert r.status_code == 502 and "gagal dibaca" in r.get_json()["error"]
++
++
++def test_diagnosa_tarikan_memuat_jumlah_status_dan_rentang_tanggal(monkeypatch):
++    fake, calls = pages([invoice(1, "2026-12-05"), invoice(2, "2026-11-20")], total=2)
++    monkeypatch.setattr(core.requests, "get", fake)
++    d = core.fetch_purchases(F, "2026-12-01", "2026-12-31")["diag"]
++    assert d["dibaca"] == 2 and d["per_halaman"] == 2 and d["status"] == {"approved": 2}
++    assert d["tanggal_awal"] == "2026-11-20" and d["tanggal_akhir"] == "2026-12-05"
